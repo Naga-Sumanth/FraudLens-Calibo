@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FraudLens — Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<div class="app-layout">
+
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-logo">
+        <div class="topbar-logo-icon">🔍</div>
+        FraudLens
+      </div>
+      <div class="topbar-divider"></div>
+      <div class="topbar-section">Flagged Transactions</div>
+    </div>
+    <div class="topbar-right">
+      <div class="user-pill">
+        <div class="user-avatar">{{ session.name[0] }}</div>
+        {{ session.name }}
+        {% if session.role == 'senior' %}<span class="badge badge-purple" style="font-size:.65rem;padding:2px 6px">Senior</span>{% endif %}
+      </div>
+      <form method="POST" action="/logout" style="display:inline">
+        <button class="btn btn-ghost" style="padding:5px 12px;font-size:.78rem">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="main-content">
+
+    <div class="stats-grid fade-in">
+      <div class="stat-card">
+        <div class="stat-label">Total Flagged Today</div>
+        <div class="stat-value blue">{{ stats.total }}</div>
+        <div class="stat-sub">transactions under review</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">High Risk</div>
+        <div class="stat-value red">{{ stats.high }}</div>
+        <div class="stat-sub">score ≥ 75%</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Medium Risk</div>
+        <div class="stat-value amber">{{ stats.medium }}</div>
+        <div class="stat-sub">score 45–74%</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Pending Review</div>
+        <div class="stat-value" style="color:var(--purple)">{{ stats.pending }}</div>
+        <div class="stat-sub">awaiting analyst decision</div>
+      </div>
+    </div>
+
+    <div class="table-header">
+      <div class="table-title">Flagged Transactions</div>
+      <div class="table-controls">
+        <input type="text" id="searchInput" class="search-input" placeholder="Search transactions…">
+        <select id="riskFilter" class="filter-select">
+          <option value="">All risk levels</option>
+          <option value="high">High risk</option>
+          <option value="medium">Medium risk</option>
+          <option value="low">Low risk</option>
+        </select>
+        <select id="statusFilter" class="filter-select">
+          <option value="">All statuses</option>
+          <option value="pending">Pending</option>
+          <option value="legitimate">Legitimate</option>
+          <option value="suspicious">Suspicious</option>
+          <option value="escalate">Escalated</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="table-card fade-in">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Transaction ID</th>
+              <th>Cardholder</th>
+              <th>Amount</th>
+              <th>Merchant</th>
+              <th>Timestamp</th>
+              <th>Risk Score</th>
+              <th>Pattern</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for txn in transactions %}
+          <tr data-risk="{{ txn.risk_level }}" data-status="{{ txn.decision }}"
+              onclick="window.location='/transaction/{{ txn.id }}'">
+            <td><span class="txn-id">{{ txn.id }}</span></td>
+            <td>{{ txn.cardholder }}</td>
+            <td><span class="amount">${{ "%.2f"|format(txn.amount) }}</span></td>
+            <td>
+              <div class="merchant-name">{{ txn.merchant }}</div>
+              <div class="merchant-type">{{ txn.merchant_type.replace('_', ' ') }}</div>
+            </td>
+            <td><span class="timestamp">{{ txn.timestamp }}</span></td>
+            <td class="risk-bar-cell">
+              <div class="risk-mini">
+                <div class="risk-mini-bar">
+                  <div class="risk-mini-fill
+                    {% if txn.risk_level == 'high' %}
+                      " style="background:var(--red);width:0%" data-width="{{ (txn.risk_score * 100)|int }}">
+                    {% elif txn.risk_level == 'medium' %}
+                      " style="background:var(--amber);width:0%" data-width="{{ (txn.risk_score * 100)|int }}">
+                    {% else %}
+                      " style="background:var(--green);width:0%" data-width="{{ (txn.risk_score * 100)|int }}">
+                    {% endif %}
+                  </div>
+                </div>
+                <span class="risk-mini-val
+                  {% if txn.risk_level == 'high' %}
+                    " style="color:var(--red)">
+                  {% elif txn.risk_level == 'medium' %}
+                    " style="color:var(--amber)">
+                  {% else %}
+                    " style="color:var(--green)">
+                  {% endif %}
+                  {{ (txn.risk_score * 100)|int }}%
+                </span>
+              </div>
+            </td>
+            <td>
+              <span class="badge
+                {% if txn.risk_level == 'high' %}badge-high
+                {% elif txn.risk_level == 'medium' %}badge-medium
+                {% else %}badge-low{% endif %}">
+                {{ txn.pattern }}
+              </span>
+            </td>
+            <td>
+              <span class="status-pill status-{{ txn.decision }}">
+                {% if txn.decision == 'pending' %}● Pending
+                {% elif txn.decision == 'legitimate' %}✓ Legitimate
+                {% elif txn.decision == 'suspicious' %}⚑ Suspicious
+                {% else %}↑ Escalated{% endif %}
+              </span>
+            </td>
+            <td>
+              <button class="btn btn-ghost analyze-btn" onclick="event.stopPropagation(); window.location='/transaction/{{ txn.id }}'">
+                Analyse →
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+</div>
+<script src="/static/js/dashboard.js"></script>
+</body>
+</html>
