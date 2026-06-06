@@ -57,7 +57,7 @@ def risk_level(score: float) -> str:
 async def login_page(request: Request):
     if get_session(request):
         return RedirectResponse("/", status_code=302)
-    return templates.TemplateResponse("login.html", {"request": request, "error": None})
+    return templates.TemplateResponse(request, "login.html", {"error": None})
 
 
 @app.post("/login")
@@ -66,9 +66,8 @@ async def login(request: Request,
                 password: str = Form(...)):
     user = USERS.get(username)
     if not user or user["password"] != password:
-        return templates.TemplateResponse("login.html", {
-            "request": request, "error": "Invalid username or password."
-        }, status_code=401)
+        return templates.TemplateResponse(request, "login.html",
+            {"error": "Invalid username or password."}, status_code=401)
     session_id = str(uuid.uuid4())
     sessions[session_id] = {"username": username, "role": user["role"], "name": user["name"]}
     token = signer.dumps(session_id)
@@ -106,8 +105,7 @@ async def dashboard(request: Request):
         "pending": sum(1 for t in TRANSACTIONS if t["decision"] == "pending"),
     }
     txns_with_level = [{**t, "risk_level": risk_level(t["risk_score"])} for t in TRANSACTIONS]
-    return templates.TemplateResponse("dashboard.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "dashboard.html", {
         "session": session,
         "transactions": txns_with_level,
         "stats": stats,
@@ -122,8 +120,7 @@ async def transaction_detail(request: Request, txn_id: str):
     txn = get_transaction(txn_id)
     if not txn:
         raise HTTPException(status_code=404, detail="Transaction not found")
-    return templates.TemplateResponse("transaction.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "transaction.html", {
         "session": session,
         "txn": {**txn, "risk_level": risk_level(txn["risk_score"])},
     })
