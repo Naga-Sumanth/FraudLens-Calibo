@@ -21,6 +21,9 @@
       <div class="topbar-section">Flagged Transactions</div>
     </div>
     <div class="topbar-right">
+      <button class="btn btn-primary" id="openSimBtn" style="font-size:.8rem;padding:6px 14px">
+        ＋ Simulate Transaction
+      </button>
       <div class="user-pill">
         <div class="user-avatar">{{ session.name[0] }}</div>
         {{ session.name }}
@@ -97,7 +100,12 @@
           {% for txn in transactions %}
           <tr data-risk="{{ txn.risk_level }}" data-status="{{ txn.decision }}"
               onclick="window.location='/transaction/{{ txn.id }}'">
-            <td><span class="txn-id">{{ txn.id }}</span></td>
+            <td>
+              <span class="txn-id">{{ txn.id }}</span>
+              {% if txn.get('created_by') %}
+                <span class="badge badge-blue" style="font-size:.6rem;padding:1px 5px;margin-left:4px">User</span>
+              {% endif %}
+            </td>
             <td>{{ txn.cardholder }}</td>
             <td><span class="amount">${{ "%.2f"|format(txn.amount) }}</span></td>
             <td>
@@ -147,7 +155,8 @@
               </span>
             </td>
             <td>
-              <button class="btn btn-ghost analyze-btn" onclick="event.stopPropagation(); window.location='/transaction/{{ txn.id }}'">
+              <button class="btn btn-ghost analyze-btn"
+                onclick="event.stopPropagation(); window.location='/transaction/{{ txn.id }}'">
                 Analyse →
               </button>
             </td>
@@ -160,6 +169,118 @@
 
   </main>
 </div>
+
+<!-- ── Simulate Transaction Modal ───────────────────────────────────────── -->
+<div id="simModal" class="modal-overlay" style="display:none" aria-modal="true" role="dialog">
+  <div class="modal-card fade-in">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title">Simulate Incoming Transaction</div>
+        <div class="modal-sub">Fill in the transaction details. The fraud model will score it automatically.</div>
+      </div>
+      <button class="modal-close" id="closeModal" aria-label="Close">✕</button>
+    </div>
+
+    <!-- Quick-fill presets -->
+    <div class="preset-row">
+      <span style="font-size:.72rem;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px">Quick fill:</span>
+      <button class="preset-btn" data-preset="high">🔴 High-Risk Pattern</button>
+      <button class="preset-btn" data-preset="medium">🟡 Medium-Risk Pattern</button>
+      <button class="preset-btn" data-preset="low">🟢 Typical Transaction</button>
+    </div>
+
+    <form id="simForm">
+      <div class="modal-form-grid">
+
+        <div class="field">
+          <label>Cardholder Name</label>
+          <input type="text" name="cardholder" placeholder="e.g. Sarah Johnson" required>
+        </div>
+        <div class="field">
+          <label>Amount (USD $)</label>
+          <input type="number" name="amount" min="1" step="0.01" placeholder="e.g. 2500.00" required>
+        </div>
+        <div class="field">
+          <label>Merchant Name</label>
+          <input type="text" name="merchant" placeholder="e.g. QuickShop Online" required>
+        </div>
+        <div class="field">
+          <label>Merchant Type</label>
+          <select name="merchant_type" class="field-select">
+            <option value="electronics_online">Electronics Online</option>
+            <option value="wire_transfer">Wire Transfer</option>
+            <option value="atm_withdrawal">ATM Withdrawal</option>
+            <option value="mobile_payment">Mobile Payment</option>
+            <option value="cryptocurrency">Cryptocurrency</option>
+            <option value="luxury_retail">Luxury Retail</option>
+            <option value="digital_goods">Digital Goods</option>
+            <option value="gambling">Gambling</option>
+            <option value="travel">Travel</option>
+            <option value="grocery">Grocery</option>
+            <option value="pharmacy_online">Pharmacy Online</option>
+            <option value="currency_exchange">Currency Exchange</option>
+            <option value="automotive">Automotive</option>
+            <option value="retail">Retail</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Account Age (days)</label>
+          <input type="number" name="account_age_days" min="0" max="9999" placeholder="e.g. 365">
+        </div>
+        <div class="field">
+          <label>Device Age (days)</label>
+          <input type="number" name="device_age_days" min="0" max="9999" placeholder="e.g. 180">
+        </div>
+        <div class="field">
+          <label>Credit Score</label>
+          <input type="number" name="credit_score" min="300" max="850" placeholder="300–850">
+        </div>
+        <div class="field">
+          <label>Hour of Transaction (0–23)</label>
+          <input type="number" name="time_of_day" min="0" max="23" placeholder="e.g. 14">
+        </div>
+
+        <div class="field">
+          <label>Transactions in Last Hour</label>
+          <input type="number" name="num_transactions_1h" min="0" max="50" placeholder="e.g. 3">
+        </div>
+        <div class="field">
+          <label>Distance from Home (km)</label>
+          <input type="number" name="distance_from_home_km" min="0" step="1" placeholder="e.g. 120">
+        </div>
+
+        <div class="field" style="grid-column:1/-1">
+          <label>Country Risk Score: <span id="crLabel">0.20</span></label>
+          <input type="range" name="country_risk_score" min="0" max="1" step="0.01" value="0.20"
+                 id="crSlider" style="width:100%;accent-color:var(--accent);margin-top:4px">
+          <div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--text-muted);margin-top:2px">
+            <span>0.00 Low risk</span><span>0.50 Medium</span><span>1.00 High risk</span>
+          </div>
+        </div>
+
+        <div class="field" style="grid-column:1/-1">
+          <label class="toggle-label">
+            <input type="checkbox" name="is_new_beneficiary" id="newBenCheck">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            New beneficiary (first time sending to this account/merchant)
+          </label>
+        </div>
+
+      </div>
+
+      <div id="simError" class="alert alert-error" style="display:none"></div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="cancelModal">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="simSubmitBtn">
+          ⚡ Run Fraud Model
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script src="/static/js/dashboard.js"></script>
 </body>
 </html>

@@ -10,7 +10,7 @@ from fastapi.templating import Jinja2Templates
 from itsdangerous import URLSafeSerializer, BadSignature
 from openai import OpenAI
 
-from data import TRANSACTIONS, get_transaction
+from data import TRANSACTIONS, get_transaction, _txn_index
 
 SECRET_KEY = os.environ.get("SESSION_SECRET", "dev-fallback-key")
 GROK_API_KEY = os.environ.get("GROK_API_KEY")
@@ -49,6 +49,59 @@ def risk_level(score: float) -> str:
     if score >= 0.45:
         return "medium"
     return "low"
+
+
+def compute_risk(d: dict) -> tuple[float, dict, str]:
+    """Return (risk_score, feature_importances, pattern_label) from raw transaction fields."""
+    velocity   = float(d.get("num_transactions_1h", 1))
+    device_age = float(d.get("device_age_days", 180))
+    new_ben    = bool(d.get("is_new_beneficiary", False))
+    distance   = float(d.get("distance_from_home_km", 0))
+    hour       = int(d.get("time_of_day", 12))
+    country_r  = float(d.get("country_risk_score", 0.2))
+    acct_age   = float(d.get("account_age_days", 365))
+    credit     = float(d.get("credit_score", 700))
+    amount     = float(d.get("amount", 100))
+
+    # SHAP-style contributions (positive = raises fraud prob)
+    fi = {
+        "num_transactions_1h":   round(min((velocity - 2) / 16.0, 0.32), 3),
+        "device_age_days":       round(max(min((8 - device_age) / 28.0, 0.28), -0.12), 3),
+        "is_new_beneficiary":    0.15 if new_ben else -0.04,
+        "distance_from_home_km": round(min(distance / 7000.0 * 0.22, 0.22), 3),
+        "time_of_day":           0.10 if (hour < 5 or hour >= 23) else (0.04 if hour >= 22 else -0.02),
+        "country_risk_score":    round((country_r - 0.25) * 0.28, 3),
+        "account_age_days":      round(max(min((120 - acct_age) / 400.0, 0.13), -0.14), 3),
+        "credit_score":          round(min((720 - credit) / 1400.0, 0.06), 3),
+        "amount":                round(min(amount / 35000.0, 0.06), 3),
+    }
+
+    base = 0.12
+    risk_score = round(min(max(base + sum(max(v, 0) for v in fi.values()), 0.05), 0.98), 2)
+
+    # Pick pattern label from dominant positive feature
+    pos = {k: v for k, v in fi.items() if v > 0}
+    top = max(pos, key=pos.get) if pos else "num_transactions_1h"
+    pattern_map = {
+        "num_transactions_1h":   "Velocity Attack",
+        "device_age_days":       "New Device",
+        "is_new_beneficiary":    "New Beneficiary",
+        "distance_from_home_km": "Geographic Anomaly",
+        "time_of_day":           "Off-Hours Activity",
+        "country_risk_score":    "High-Risk Country",
+        "account_age_days":      "New Account",
+        "credit_score":          "Credit Risk",
+        "amount":                "Large Amount",
+    }
+    pattern = pattern_map.get(top, "Anomalous Pattern")
+
+    # Comparable cases (scan existing data for similar risk range)
+    similar = [t for t in TRANSACTIONS if abs(t["risk_score"] - risk_score) < 0.18]
+    fraud_in_similar = [t for t in similar if t.get("decision") == "suspicious"]
+    comparable_fraud_rate = round(len(fraud_in_similar) / max(len(similar), 1), 2)
+    similar_cases = max(len(similar) * 12, 40)  # scale up for demo realism
+
+    return risk_score, fi, pattern, comparable_fraud_rate, similar_cases
 
 
 # ── Auth ────────────────────────────────────────────────────────────────────
@@ -198,6 +251,75 @@ Rules: under 320 words total, no jargon, conversational tone, do NOT make the fi
         return JSONResponse({"explanation": resp.choices[0].message.content, "error": False})
     except Exception as exc:
         return JSONResponse({"explanation": f"Error from Grok API: {exc}", "error": True})
+
+
+@app.post("/api/transactions")
+async def create_transaction(request: Request):
+    session = get_session(request)
+    if not session:
+        raise HTTPException(status_code=401)
+    body = await request.json()
+
+    # Required fields
+    cardholder = str(body.get("cardholder", "Unknown")).strip() or "Unknown"
+    amount = float(body.get("amount", 100))
+    merchant = str(body.get("merchant", "Unknown Merchant")).strip()
+    merchant_type = str(body.get("merchant_type", "retail"))
+    time_of_day = int(body.get("time_of_day", 12))
+    account_age_days = int(body.get("account_age_days", 365))
+    device_age_days = int(body.get("device_age_days", 180))
+    credit_score = int(body.get("credit_score", 700))
+    num_transactions_1h = int(body.get("num_transactions_1h", 1))
+    distance_from_home_km = float(body.get("distance_from_home_km", 0))
+    is_new_beneficiary = bool(body.get("is_new_beneficiary", False))
+    country_risk_score = round(float(body.get("country_risk_score", 0.2)), 2)
+
+    data = {
+        "num_transactions_1h": num_transactions_1h,
+        "device_age_days": device_age_days,
+        "is_new_beneficiary": is_new_beneficiary,
+        "distance_from_home_km": distance_from_home_km,
+        "time_of_day": time_of_day,
+        "country_risk_score": country_risk_score,
+        "account_age_days": account_age_days,
+        "credit_score": credit_score,
+        "amount": amount,
+    }
+    risk_score, fi, pattern, comp_fraud_rate, sim_cases = compute_risk(data)
+
+    # Generate a unique ID
+    seq = len(TRANSACTIONS) + 1
+    txn_id = f"TXN-USER-{seq:03d}"
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    txn = {
+        "id": txn_id,
+        "amount": amount,
+        "merchant": merchant,
+        "merchant_type": merchant_type,
+        "cardholder": cardholder,
+        "timestamp": timestamp,
+        "time_of_day": time_of_day,
+        "account_age_days": account_age_days,
+        "device_age_days": device_age_days,
+        "credit_score": credit_score,
+        "num_transactions_1h": num_transactions_1h,
+        "distance_from_home_km": distance_from_home_km,
+        "is_new_beneficiary": is_new_beneficiary,
+        "country_risk_score": country_risk_score,
+        "risk_score": risk_score,
+        "decision": "pending",
+        "decided_by": None,
+        "decided_at": None,
+        "comparable_fraud_rate": comp_fraud_rate,
+        "similar_cases": sim_cases,
+        "pattern": pattern,
+        "feature_importances": fi,
+        "created_by": session["username"],
+    }
+    TRANSACTIONS.append(txn)
+    _txn_index[txn_id] = txn
+    return JSONResponse({"id": txn_id, "risk_score": risk_score, "pattern": pattern})
 
 
 @app.post("/api/transactions/{txn_id}/decision")

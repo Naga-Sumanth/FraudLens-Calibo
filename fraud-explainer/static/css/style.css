@@ -250,10 +250,41 @@ tbody td { padding: 11px 14px; font-size: 0.85rem; vertical-align: middle; }
 .slide-up { animation: slideUp .3s ease; }
 @keyframes slideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
+/* ── MODAL ── */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 1rem; }
+
+.modal-card { background: var(--bg-card); border: 1px solid var(--border-light); border-radius: 14px; width: 100%; max-width: 680px; max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 64px rgba(0,0,0,0.6); }
+
+.modal-header { display: flex; align-items: flex-start; justify-content: space-between; padding: 1.4rem 1.5rem 0; gap: 1rem; }
+.modal-title { font-size: 1rem; font-weight: 700; margin-bottom: 3px; }
+.modal-sub { font-size: 0.78rem; color: var(--text-muted); }
+.modal-close { background: none; border: none; color: var(--text-muted); font-size: 1.1rem; cursor: pointer; padding: 4px 8px; border-radius: 6px; transition: background .15s, color .15s; flex-shrink: 0; }
+.modal-close:hover { background: var(--bg-hover); color: var(--text); }
+
+.preset-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0.9rem 1.5rem; border-bottom: 1px solid var(--border); }
+.preset-btn { padding: 4px 10px; font-size: 0.75rem; font-weight: 600; background: var(--bg); border: 1px solid var(--border); border-radius: 20px; color: var(--text-dim); cursor: pointer; transition: all .15s; }
+.preset-btn:hover { background: var(--bg-hover); border-color: var(--accent); color: var(--text); }
+
+.modal-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem 1.1rem; padding: 1.2rem 1.5rem 0; }
+
+.field-select { width: 100%; padding: 10px 14px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); font-size: 0.9rem; transition: border-color .2s; }
+.field-select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+
+/* Toggle checkbox */
+.toggle-label { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 0.85rem; color: var(--text-dim); user-select: none; }
+.toggle-label input[type="checkbox"] { display: none; }
+.toggle-track { width: 38px; height: 22px; background: var(--border-light); border-radius: 11px; position: relative; transition: background .2s; flex-shrink: 0; }
+.toggle-label input:checked ~ .toggle-track { background: var(--accent); }
+.toggle-thumb { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: #fff; border-radius: 50%; transition: transform .2s; }
+.toggle-label input:checked ~ .toggle-track .toggle-thumb { transform: translateX(16px); }
+
+.modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 1.1rem 1.5rem 1.4rem; border-top: 1px solid var(--border); margin-top: 1.2rem; }
+
 /* ── RESPONSIVE ── */
 @media (max-width: 640px) {
   .topbar { padding: 0 1rem; }
   .main-content { padding: 1rem; }
   .fi-row { grid-template-columns: 120px 1fr 44px; }
   .decision-btns .btn { min-width: 100%; }
+  .modal-form-grid { grid-template-columns: 1fr; }
 }

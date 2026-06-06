@@ -1,23 +1,18 @@
 (() => {
-  const search = document.getElementById('searchInput');
-  const riskFilter = document.getElementById('riskFilter');
+  // ── Filtering ─────────────────────────────────────────────────────────────
+  const search       = document.getElementById('searchInput');
+  const riskFilter   = document.getElementById('riskFilter');
   const statusFilter = document.getElementById('statusFilter');
-  const rows = Array.from(document.querySelectorAll('tbody tr[data-risk]'));
+  const rows         = Array.from(document.querySelectorAll('tbody tr[data-risk]'));
 
   function filterRows() {
-    const q = search.value.toLowerCase();
-    const risk = riskFilter.value;
+    const q      = search.value.toLowerCase();
+    const risk   = riskFilter.value;
     const status = statusFilter.value;
-
     rows.forEach(row => {
-      const text = row.textContent.toLowerCase();
-      const rowRisk = row.dataset.risk;
-      const rowStatus = row.dataset.status;
-
-      const matchText = !q || text.includes(q);
-      const matchRisk = !risk || rowRisk === risk;
-      const matchStatus = !status || rowStatus === status;
-
+      const matchText   = !q      || row.textContent.toLowerCase().includes(q);
+      const matchRisk   = !risk   || row.dataset.risk   === risk;
+      const matchStatus = !status || row.dataset.status === status;
       row.style.display = matchText && matchRisk && matchStatus ? '' : 'none';
     });
   }
@@ -30,5 +25,112 @@
   document.querySelectorAll('.risk-mini-fill').forEach(el => {
     const w = el.dataset.width;
     setTimeout(() => { el.style.width = w + '%'; }, 100);
+  });
+
+  // ── Modal open / close ────────────────────────────────────────────────────
+  const modal       = document.getElementById('simModal');
+  const openBtn     = document.getElementById('openSimBtn');
+  const closeBtn    = document.getElementById('closeModal');
+  const cancelBtn   = document.getElementById('cancelModal');
+
+  function openModal()  { modal.style.display = 'flex'; document.body.style.overflow = 'hidden'; }
+  function closeModal() { modal.style.display = 'none';  document.body.style.overflow = '';      }
+
+  openBtn?.addEventListener('click', openModal);
+  closeBtn?.addEventListener('click', closeModal);
+  cancelBtn?.addEventListener('click', closeModal);
+  modal?.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+  // ── Country risk slider label ─────────────────────────────────────────────
+  const crSlider = document.getElementById('crSlider');
+  const crLabel  = document.getElementById('crLabel');
+  crSlider?.addEventListener('input', () => {
+    crLabel.textContent = parseFloat(crSlider.value).toFixed(2);
+  });
+
+  // ── Quick-fill presets ────────────────────────────────────────────────────
+  const PRESETS = {
+    high: {
+      cardholder: 'Alex Novak', amount: 8500, merchant: 'CryptoSwift Exchange',
+      merchant_type: 'cryptocurrency', account_age_days: 14, device_age_days: 0,
+      credit_score: 590, time_of_day: 3, num_transactions_1h: 12,
+      distance_from_home_km: 4200, country_risk_score: 0.82, is_new_beneficiary: true,
+    },
+    medium: {
+      cardholder: 'Jamie Reyes', amount: 1800, merchant: 'LuxeWatch Boutique',
+      merchant_type: 'luxury_retail', account_age_days: 90, device_age_days: 7,
+      credit_score: 680, time_of_day: 22, num_transactions_1h: 4,
+      distance_from_home_km: 850, country_risk_score: 0.42, is_new_beneficiary: false,
+    },
+    low: {
+      cardholder: 'Maria Santos', amount: 120, merchant: 'City Grocery Store',
+      merchant_type: 'grocery', account_age_days: 1200, device_age_days: 500,
+      credit_score: 780, time_of_day: 11, num_transactions_1h: 1,
+      distance_from_home_km: 3, country_risk_score: 0.08, is_new_beneficiary: false,
+    },
+  };
+
+  function fillForm(preset) {
+    const form = document.getElementById('simForm');
+    const p = PRESETS[preset];
+    Object.entries(p).forEach(([key, val]) => {
+      const el = form.elements[key];
+      if (!el) return;
+      if (el.type === 'checkbox') el.checked = val;
+      else if (el.type === 'range') {
+        el.value = val;
+        crLabel.textContent = parseFloat(val).toFixed(2);
+      } else {
+        el.value = val;
+      }
+    });
+  }
+
+  document.querySelectorAll('.preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => fillForm(btn.dataset.preset));
+  });
+
+  // ── Form submit → POST /api/transactions ──────────────────────────────────
+  const form      = document.getElementById('simForm');
+  const submitBtn = document.getElementById('simSubmitBtn');
+  const errBox    = document.getElementById('simError');
+
+  form?.addEventListener('submit', async e => {
+    e.preventDefault();
+    errBox.style.display = 'none';
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner"></span> Running model…';
+
+    const data = {
+      cardholder:            form.elements.cardholder.value.trim(),
+      amount:                parseFloat(form.elements.amount.value),
+      merchant:              form.elements.merchant.value.trim(),
+      merchant_type:         form.elements.merchant_type.value,
+      account_age_days:      parseInt(form.elements.account_age_days.value || 365),
+      device_age_days:       parseInt(form.elements.device_age_days.value  || 180),
+      credit_score:          parseInt(form.elements.credit_score.value      || 700),
+      time_of_day:           parseInt(form.elements.time_of_day.value       || 12),
+      num_transactions_1h:   parseInt(form.elements.num_transactions_1h.value || 1),
+      distance_from_home_km: parseFloat(form.elements.distance_from_home_km.value || 0),
+      country_risk_score:    parseFloat(form.elements.country_risk_score.value),
+      is_new_beneficiary:    form.elements.is_new_beneficiary.checked,
+    };
+
+    try {
+      const res  = await fetch('/api/transactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.detail || 'Server error');
+      window.location = `/transaction/${json.id}`;
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.style.display = 'block';
+      submitBtn.disabled = false;
+      submitBtn.textContent = '⚡ Run Fraud Model';
+    }
   });
 })();
