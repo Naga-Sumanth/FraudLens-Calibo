@@ -25,7 +25,7 @@ USERS = {
 
 grok_client: Optional[OpenAI] = None
 if GROK_API_KEY:
-    grok_client = OpenAI(base_url="https://api.x.ai/v1", api_key=GROK_API_KEY)
+    grok_client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=GROK_API_KEY)
 
 app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -241,7 +241,7 @@ Rules: under 320 words total, no jargon, conversational tone, do NOT make the fi
 
     try:
         resp = grok_client.chat.completions.create(
-            model="grok-3",
+            model="llama-3.3-70b-versatile",
             max_tokens=700,
             messages=[
                 {"role": "system", "content": "You are an expert fraud analyst trainer. Write clearly and specifically for junior analysts."},
