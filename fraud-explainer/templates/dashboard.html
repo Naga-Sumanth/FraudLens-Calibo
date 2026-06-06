@@ -102,8 +102,8 @@
               onclick="window.location='/transaction/{{ txn.id }}'">
             <td>
               <span class="txn-id">{{ txn.id }}</span>
-              {% if txn.get('created_by') %}
-                <span class="badge badge-blue" style="font-size:.6rem;padding:1px 5px;margin-left:4px">User</span>
+              {% if txn.get('submitted_by_user') %}
+                <span class="badge badge-blue" style="font-size:.6rem;padding:1px 5px;margin-left:4px">Customer</span>
               {% endif %}
             </td>
             <td>{{ txn.cardholder }}</td>

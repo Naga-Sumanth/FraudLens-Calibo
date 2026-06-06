@@ -10,7 +10,7 @@ from fastapi.templating import Jinja2Templates
 from itsdangerous import URLSafeSerializer, BadSignature
 from openai import OpenAI
 
-from data import TRANSACTIONS, get_transaction, _txn_index
+from data import TRANSACTIONS, get_transaction, _txn_index, USER_ACCOUNTS
 
 SECRET_KEY = os.environ.get("SESSION_SECRET", "dev-fallback-key")
 GROK_API_KEY = os.environ.get("GROK_API_KEY")
@@ -21,6 +21,8 @@ sessions: dict[str, dict] = {}
 USERS = {
     "analyst":  {"password": "fraud2024",  "role": "analyst", "name": "Alex Chen"},
     "senior":   {"password": "senior2024", "role": "senior",  "name": "Dr. Priya Mehta"},
+    "user1":    {"password": "user2024",   "role": "user",    "name": "Jamie Clarke"},
+    "user2":    {"password": "user2024",   "role": "user",    "name": "Sam Patel"},
 }
 
 grok_client: Optional[OpenAI] = None
@@ -124,7 +126,8 @@ async def login(request: Request,
     session_id = str(uuid.uuid4())
     sessions[session_id] = {"username": username, "role": user["role"], "name": user["name"]}
     token = signer.dumps(session_id)
-    resp = RedirectResponse("/", status_code=302)
+    dest = "/user" if user["role"] == "user" else "/"
+    resp = RedirectResponse(dest, status_code=302)
     resp.set_cookie("session_id", token, httponly=True, samesite="lax", max_age=86400)
     return resp
 
@@ -145,11 +148,32 @@ async def logout(request: Request):
 
 # ── Pages ────────────────────────────────────────────────────────────────────
 
+@app.get("/user", response_class=HTMLResponse)
+async def user_portal(request: Request):
+    session = get_session(request)
+    if not session:
+        return RedirectResponse("/login", status_code=302)
+    if session["role"] != "user":
+        return RedirectResponse("/", status_code=302)
+    username = session["username"]
+    account = {**USER_ACCOUNTS[username], "name": session["name"]}
+    my_transfers = [t for t in TRANSACTIONS if t.get("submitted_by_user") == username]
+    pending_amount = sum(t["amount"] for t in my_transfers if t["decision"] == "pending")
+    return templates.TemplateResponse(request, "user_portal.html", {
+        "session": session,
+        "account": account,
+        "my_transfers": my_transfers,
+        "pending_amount": pending_amount,
+    })
+
+
 @app.get("/", response_class=HTMLResponse)
 async def dashboard(request: Request):
     session = get_session(request)
     if not session:
         return RedirectResponse("/login", status_code=302)
+    if session["role"] == "user":
+        return RedirectResponse("/user", status_code=302)
 
     stats = {
         "total":   len(TRANSACTIONS),
@@ -320,6 +344,86 @@ async def create_transaction(request: Request):
     TRANSACTIONS.append(txn)
     _txn_index[txn_id] = txn
     return JSONResponse({"id": txn_id, "risk_score": risk_score, "pattern": pattern})
+
+
+@app.post("/api/user/transfer")
+async def user_transfer(request: Request):
+    session = get_session(request)
+    if not session:
+        raise HTTPException(status_code=401)
+    if session["role"] != "user":
+        raise HTTPException(status_code=403, detail="Only customer accounts can submit transfers")
+    username = session["username"]
+    account = USER_ACCOUNTS.get(username)
+    if not account:
+        raise HTTPException(status_code=404)
+
+    body = await request.json()
+    recipient   = str(body.get("recipient", "Unknown")).strip() or "Unknown"
+    amount      = float(body.get("amount", 10))
+    xfer_type   = str(body.get("transfer_type", "bank_transfer"))
+    reference   = str(body.get("reference", "")).strip()
+
+    # Map transfer type to country/distance risk
+    intl_types = {"international_wire", "cryptocurrency"}
+    country_risk = 0.55 if xfer_type in intl_types else 0.18
+    distance_km  = 3800.0 if xfer_type in intl_types else 5.0
+
+    now = datetime.now()
+    # Count how many transfers this user has submitted in the last hour (velocity)
+    recent_count = sum(
+        1 for t in TRANSACTIONS
+        if t.get("submitted_by_user") == username
+        and (now - datetime.strptime(t["timestamp"], "%Y-%m-%d %H:%M:%S")).total_seconds() < 3600
+    )
+    num_transactions_1h = recent_count + 1
+
+    data = {
+        "num_transactions_1h":   num_transactions_1h,
+        "device_age_days":       account["device_age_days"],
+        "is_new_beneficiary":    True,
+        "distance_from_home_km": distance_km,
+        "time_of_day":           now.hour,
+        "country_risk_score":    country_risk,
+        "account_age_days":      account["account_age_days"],
+        "credit_score":          account["credit_score"],
+        "amount":                amount,
+    }
+    risk_score, fi, pattern, comp_fraud_rate, sim_cases = compute_risk(data)
+
+    seq = len(TRANSACTIONS) + 1
+    txn_id = f"TXN-USR-{seq:03d}"
+    merchant_label = f"{recipient}" + (f" — {reference}" if reference else "")
+
+    txn = {
+        "id":                    txn_id,
+        "amount":                amount,
+        "merchant":              merchant_label,
+        "merchant_type":         xfer_type,
+        "cardholder":            session["name"],
+        "timestamp":             now.strftime("%Y-%m-%d %H:%M:%S"),
+        "time_of_day":           now.hour,
+        "account_age_days":      account["account_age_days"],
+        "device_age_days":       account["device_age_days"],
+        "credit_score":          account["credit_score"],
+        "num_transactions_1h":   num_transactions_1h,
+        "distance_from_home_km": distance_km,
+        "is_new_beneficiary":    True,
+        "country_risk_score":    country_risk,
+        "risk_score":            risk_score,
+        "decision":              "pending",
+        "decided_by":            None,
+        "decided_at":            None,
+        "comparable_fraud_rate": comp_fraud_rate,
+        "similar_cases":         sim_cases,
+        "pattern":               pattern,
+        "feature_importances":   fi,
+        "submitted_by_user":     username,
+        "created_by":            username,
+    }
+    TRANSACTIONS.append(txn)
+    _txn_index[txn_id] = txn
+    return JSONResponse({"id": txn_id, "amount": amount, "risk_score": risk_score, "pattern": pattern})
 
 
 @app.post("/api/transactions/{txn_id}/decision")

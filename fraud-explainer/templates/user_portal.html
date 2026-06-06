@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FraudLens Bank — My Account</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    /* ── USER PORTAL OVERRIDES ── */
+    .up-hero {
+      background: linear-gradient(135deg, #1a2744 0%, #0f1a30 60%, #0d1f3a 100%);
+      border: 1px solid var(--border-light);
+      border-radius: 16px;
+      padding: 2rem;
+      margin-bottom: 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.5rem;
+      flex-wrap: wrap;
+    }
+    .up-balance-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.9px; color: var(--text-muted); margin-bottom: 6px; }
+    .up-balance { font-size: 2.6rem; font-weight: 800; letter-spacing: -1px; color: #fff; line-height: 1; }
+    .up-balance sup { font-size: 1.2rem; font-weight: 600; vertical-align: super; margin-right: 2px; color: var(--accent); }
+    .up-acct-num { font-size: 0.78rem; color: var(--text-muted); margin-top: 8px; letter-spacing: 1px; }
+    .up-pending-note { font-size: 0.72rem; color: #f59e0b; margin-top: 4px; }
+    .up-send-btn { flex-shrink: 0; }
+
+    .up-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+    .up-stat { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1rem 1.2rem; }
+    .up-stat-val { font-size: 1.4rem; font-weight: 800; }
+    .up-stat-lbl { font-size: 0.72rem; color: var(--text-muted); margin-top: 3px; }
+
+    .transfer-row { display: grid; grid-template-columns: 110px 1fr 1fr auto; gap: 1rem; align-items: center; padding: 0.85rem 1rem; border-bottom: 1px solid var(--border); }
+    .transfer-row:last-child { border-bottom: none; }
+    .transfer-row:hover { background: var(--bg-hover); border-radius: 6px; }
+    .tr-id { font-size: 0.75rem; font-family: monospace; color: var(--text-muted); }
+    .tr-recipient { font-size: 0.88rem; font-weight: 600; }
+    .tr-type { font-size: 0.72rem; color: var(--text-muted); margin-top: 2px; }
+    .tr-amount { font-size: 0.95rem; font-weight: 700; }
+    .tr-date { font-size: 0.72rem; color: var(--text-muted); }
+
+    .status-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 700; }
+    .status-pending   { background: rgba(245,158,11,0.12); color: #f59e0b; border: 1px solid rgba(245,158,11,0.25); }
+    .status-legitimate{ background: var(--green-bg); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.3); }
+    .status-suspicious{ background: var(--red-bg); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3); }
+    .status-escalate  { background: var(--amber-bg); color: #fcd34d; border: 1px solid rgba(245,158,11,0.3); }
+
+    .empty-state { text-align: center; padding: 3rem 1rem; color: var(--text-muted); }
+    .empty-state svg { opacity: 0.3; margin-bottom: 1rem; }
+    .empty-state p { font-size: 0.88rem; }
+
+    /* Send money modal form */
+    .amount-prefix { position: relative; }
+    .amount-prefix span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.95rem; pointer-events: none; }
+    .amount-prefix input { padding-left: 30px !important; }
+
+    @media (max-width: 640px) {
+      .up-grid { grid-template-columns: 1fr 1fr; }
+      .transfer-row { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+      .tr-id { grid-column: 1 / -1; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="logo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        FraudLens<span class="logo-sub">Bank</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="user-chip">
+        <span class="user-chip-dot" style="background:#3b82f6"></span>
+        {{ account.name }}
+        <span style="font-size:0.65rem;color:var(--text-muted);margin-left:4px">Customer</span>
+      </div>
+      <form method="post" action="/logout" style="display:inline">
+        <button type="submit" class="btn btn-ghost" style="padding:6px 12px;font-size:0.78rem">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="main-content">
+
+    <!-- Hero / balance card -->
+    <div class="up-hero fade-in">
+      <div>
+        <div class="up-balance-label">Available Balance</div>
+        <div class="up-balance"><sup>£</sup>{{ "%.2f"|format(account.balance) }}</div>
+        <div class="up-acct-num">Account {{ account.account_number }}</div>
+        {% if pending_amount > 0 %}
+        <div class="up-pending-note">⏳ £{{ "%.2f"|format(pending_amount) }} pending review</div>
+        {% endif %}
+      </div>
+      <button class="btn btn-primary up-send-btn" id="sendMoneyBtn" style="padding:12px 24px;font-size:0.9rem">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right:6px"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        Send Money
+      </button>
+    </div>
+
+    <!-- Stats row -->
+    <div class="up-grid fade-in">
+      <div class="up-stat">
+        <div class="up-stat-val">{{ my_transfers|length }}</div>
+        <div class="up-stat-lbl">Total Transfers</div>
+      </div>
+      <div class="up-stat">
+        <div class="up-stat-val" style="color:#f59e0b">{{ my_transfers|selectattr('decision','eq','pending')|list|length }}</div>
+        <div class="up-stat-lbl">Under Review</div>
+      </div>
+      <div class="up-stat">
+        <div class="up-stat-val" style="color:#10b981">{{ my_transfers|selectattr('decision','eq','legitimate')|list|length }}</div>
+        <div class="up-stat-lbl">Approved</div>
+      </div>
+    </div>
+
+    <!-- Transfer history -->
+    <div class="card fade-in">
+      <div class="card-title">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+        My Transfers
+      </div>
+
+      {% if my_transfers %}
+      <div style="margin-top:0.5rem">
+        {% for t in my_transfers|reverse %}
+        <div class="transfer-row">
+          <div class="tr-id">{{ t.id }}</div>
+          <div>
+            <div class="tr-recipient">{{ t.merchant }}</div>
+            <div class="tr-type">{{ t.merchant_type|replace('_',' ')|title }}</div>
+          </div>
+          <div>
+            <div class="tr-amount">£{{ "%.2f"|format(t.amount) }}</div>
+            <div class="tr-date">{{ t.timestamp[:10] }}</div>
+          </div>
+          <div>
+            {% if t.decision == 'pending' %}
+              <span class="status-badge status-pending">⏳ Under Review</span>
+            {% elif t.decision == 'legitimate' %}
+              <span class="status-badge status-legitimate">✓ Approved</span>
+            {% elif t.decision == 'suspicious' %}
+              <span class="status-badge status-suspicious">⚑ Flagged</span>
+            {% elif t.decision == 'escalate' %}
+              <span class="status-badge status-escalate">↑ Escalated</span>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+        <p>No transfers yet. Click <strong>Send Money</strong> to get started.</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <p style="font-size:0.72rem;color:var(--text-muted);text-align:center;margin-top:1rem">
+      All transfers are screened by our fraud detection team before processing. Typical review time: a few minutes.
+    </p>
+  </main>
+
+  <!-- ── Send Money Modal ── -->
+  <div class="modal-overlay" id="sendModal" style="display:none" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right:6px;vertical-align:-2px"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            Send Money
+          </div>
+          <div class="modal-sub">Your transfer will be reviewed before it's processed</div>
+        </div>
+        <button class="modal-close" id="modalClose">✕</button>
+      </div>
+
+      <div class="modal-form-grid" style="padding-top:1.2rem">
+        <div class="field-group" style="grid-column:1/-1">
+          <label class="field-label">Recipient Name</label>
+          <input type="text" id="f_recipient" class="field-select" placeholder="e.g. John Smith or Acme Ltd" autocomplete="off">
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">Amount (£)</label>
+          <div class="amount-prefix">
+            <span>£</span>
+            <input type="number" id="f_amount" class="field-select" placeholder="0.00" min="1" max="50000" step="0.01">
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">Transfer Type</label>
+          <select id="f_type" class="field-select">
+            <option value="bank_transfer">Bank Transfer</option>
+            <option value="card_payment">Card Payment</option>
+            <option value="international_wire">International Wire</option>
+            <option value="mobile_payment">Mobile Payment</option>
+            <option value="cryptocurrency">Cryptocurrency</option>
+          </select>
+        </div>
+
+        <div class="field-group" style="grid-column:1/-1">
+          <label class="field-label">Reference / Note <span style="color:var(--text-muted);font-weight:400">(optional)</span></label>
+          <input type="text" id="f_ref" class="field-select" placeholder="e.g. Invoice #1042, Rent July" autocomplete="off">
+        </div>
+      </div>
+
+      <!-- Risk preview hint -->
+      <div style="margin:1rem 1.5rem 0;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:0.78rem;color:var(--text-muted)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-1px;margin-right:5px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        Transfers are automatically screened. Larger amounts and new recipients may take longer to review.
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="cancelBtn">Cancel</button>
+        <button class="btn btn-primary" id="submitTransferBtn">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right:5px;vertical-align:-1px"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          Submit Transfer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/user_portal.js"></script>
+</body>
+</html>
