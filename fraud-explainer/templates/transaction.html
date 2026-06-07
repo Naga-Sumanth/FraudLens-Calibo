@@ -213,10 +213,11 @@
       </div>
 
       <div class="explain-btn-row">
-        <button class="btn btn-primary" id="explainBtn">✦ Generate Explanation</button>
-        <span class="explain-status" id="explainStatus">Click to ask Grok why this transaction was flagged.</span>
+        <button class="btn btn-primary" id="explainBtn">✦ Generate AI Explanation (RAG)</button>
+        <span class="explain-status" id="explainStatus">Retrieves relevant case studies from the knowledge base, then asks Groq to explain.</span>
       </div>
       <div id="explainArea"></div>
+      <div id="ragSources"></div>
     </div>
 
     <!-- Row 4: Analyst Decision -->

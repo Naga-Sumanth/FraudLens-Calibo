@@ -11,6 +11,8 @@ from itsdangerous import URLSafeSerializer, BadSignature
 from openai import OpenAI
 
 from data import TRANSACTIONS, get_transaction, _txn_index, USER_ACCOUNTS
+from knowledge_base import FRAUD_DOCUMENTS
+from rag import FraudRAG
 
 SECRET_KEY  = os.environ.get("SESSION_SECRET", "dev-fallback-key")
 GROK_API_KEY = os.environ.get("GROK_API_KEY")
@@ -57,6 +59,9 @@ if GROK_API_KEY:
 app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
+
+# ── RAG Engine — initialised once at startup ───────────────────────────────
+rag_engine = FraudRAG(FRAUD_DOCUMENTS)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -292,7 +297,7 @@ async def explain_transaction(txn_id: str, request: Request):
     if not grok_client:
         return JSONResponse({"explanation": "⚠️ GROK_API_KEY not configured.", "error": True})
 
-    fi       = txn["feature_importances"]
+    fi        = txn["feature_importances"]
     fi_sorted = sorted(fi.items(), key=lambda x: abs(x[1]), reverse=True)
     fi_lines  = "\n".join(
         f"  • {k.replace('_', ' ').title()}: "
@@ -300,6 +305,11 @@ async def explain_transaction(txn_id: str, request: Request):
         f"({'raises' if v > 0 else 'lowers'} fraud probability)"
         for k, v in fi_sorted
     )
+
+    # ── RAG: retrieve relevant knowledge-base documents ──────────────────────
+    rag_query    = rag_engine.build_query(txn)
+    retrieved    = rag_engine.retrieve(rag_query, top_k=3)
+    rag_context  = rag_engine.format_context_for_prompt(retrieved)
 
     prompt = f"""You are a fraud analyst trainer helping a junior analyst understand a flagged transaction.
 
@@ -316,41 +326,58 @@ TRANSACTION:
 - Country risk score: {txn['country_risk_score']:.2f} / 1.00
 - Family approval: {txn.get('family_approval_status', 'N/A')}
 
-SHAP FEATURE IMPORTANCES:
+SHAP FEATURE IMPORTANCES (what drove the model's score):
 {fi_lines}
 
 HISTORICAL CONTEXT:
 - Similar past cases: {txn['similar_cases']}
 - Fraud rate among similar patterns: {txn['comparable_fraud_rate']:.0%}
-
+{rag_context}
 Write a plain-language explanation with exactly these four sections (bold headers):
 
 **Why This Was Flagged**
-Top 3 risk factors in simple, specific terms — mention actual numbers.
+Top 3 risk factors in simple, specific terms — reference the retrieved case studies and patterns where relevant.
 
 **What Makes This Suspicious**
-Compare to normal transaction behaviour vs. what we see here.
+Compare to normal transaction behaviour vs. what we see here. Cite specific patterns from the knowledge base if applicable.
 
 **What to Verify**
-Give the analyst 2–3 concrete things to check before deciding.
+Give the analyst 2–3 concrete, actionable checks drawn from the investigation playbooks in the retrieved context.
 
 **Historical Context**
-Interpret the comparable case stats — what does the {txn['comparable_fraud_rate']:.0%} fraud rate mean in practice?
+Interpret the comparable case stats and link to similar cases from the retrieved knowledge base.
 
-Rules: under 320 words total, no jargon, conversational tone, do NOT make the final call for the analyst."""
+Rules: under 380 words total, no jargon, conversational tone, ground your response in the retrieved context, do NOT make the final call for the analyst."""
 
     try:
         resp = grok_client.chat.completions.create(
             model="llama-3.3-70b-versatile",
-            max_tokens=700,
+            max_tokens=800,
             messages=[
-                {"role": "system", "content": "You are an expert fraud analyst trainer. Write clearly for junior analysts."},
+                {"role": "system", "content": "You are an expert fraud analyst trainer with access to a fraud knowledge base. Ground your explanations in the retrieved case studies and regulatory guidance. Write clearly for junior analysts."},
                 {"role": "user",   "content": prompt},
             ],
         )
-        return JSONResponse({"explanation": resp.choices[0].message.content, "error": False})
+        # Return explanation + retrieved docs for UI display
+        retrieved_for_ui = [
+            {
+                "title":      d["title"],
+                "category":   d["category"],
+                "similarity": d["similarity"],
+                "excerpt":    d["content"][:220] + "…" if len(d["content"]) > 220 else d["content"],
+                "tags":       d.get("tags", [])[:3],
+                "outcome":    d.get("outcome"),
+            }
+            for d in retrieved
+        ]
+        return JSONResponse({
+            "explanation":   resp.choices[0].message.content,
+            "retrieved_docs": retrieved_for_ui,
+            "rag_query":     rag_query,
+            "error":         False,
+        })
     except Exception as exc:
-        return JSONResponse({"explanation": f"Error from Groq API: {exc}", "error": True})
+        return JSONResponse({"explanation": f"Error from Groq API: {exc}", "retrieved_docs": [], "error": True})
 
 
 @app.post("/api/transactions")
