@@ -13,18 +13,18 @@
 
   <header class="topbar">
     <div class="topbar-left">
-      <div class="topbar-logo">
-        <div class="topbar-logo-icon">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#06061e" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="12" r="3"/></svg>
+      <a href="/" style="text-decoration:none">
+        <div class="topbar-logo">
+          <div class="topbar-logo-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#06061e" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="12" r="3"/></svg>
+          </div>
+          FraudLens
         </div>
-        FraudLens
-      </div>
-      <div class="topbar-divider"></div>
-      <div class="topbar-section">Flagged Transactions</div>
+      </a>
     </div>
     <div class="topbar-right">
       <button class="btn btn-primary" id="openSimBtn" style="font-size:.8rem;padding:6px 14px">
-        ＋ Simulate Transaction
+        ＋ Simulate
       </button>
       <div class="user-pill">
         <div class="user-avatar">{{ session.name[0] }}</div>
@@ -37,11 +37,34 @@
     </div>
   </header>
 
+  <!-- ── NAV TABS ── -->
+  <div class="nav-tab-bar">
+    <button class="nav-tab active" data-filter="all">
+      All Transactions
+      <span class="tab-count">{{ stats.total }}</span>
+    </button>
+    <button class="nav-tab" data-filter="high">
+      <span style="color:var(--red)">●</span> High Risk
+      <span class="tab-count tab-count-red">{{ stats.high }}</span>
+    </button>
+    <button class="nav-tab" data-filter="pending">
+      <span style="color:var(--accent)">●</span> Pending Review
+      <span class="tab-count tab-count-accent">{{ stats.pending }}</span>
+    </button>
+    <button class="nav-tab" data-filter="customer">
+      <span style="color:var(--orange)">●</span> Customer Transfers
+      <span class="tab-count tab-count-orange">{{ stats.customer }}</span>
+    </button>
+    <button class="nav-tab" data-filter="decided">
+      <span style="color:var(--green)">●</span> Decided
+    </button>
+  </div>
+
   <main class="main-content">
 
     <div class="stats-grid fade-in">
       <div class="stat-card">
-        <div class="stat-label">Total Flagged Today</div>
+        <div class="stat-label">Total Flagged</div>
         <div class="stat-value blue">{{ stats.total }}</div>
         <div class="stat-sub">transactions under review</div>
       </div>
@@ -63,7 +86,7 @@
     </div>
 
     <div class="table-header">
-      <div class="table-title">Flagged Transactions</div>
+      <div class="table-title" id="tableTitle">All Flagged Transactions</div>
       <div class="table-controls">
         <input type="text" id="searchInput" class="search-input" placeholder="Search transactions…">
         <select id="riskFilter" class="filter-select">
@@ -90,7 +113,7 @@
               <th>Transaction ID</th>
               <th>Cardholder</th>
               <th>Amount</th>
-              <th>Merchant</th>
+              <th>Merchant / Recipient</th>
               <th>Timestamp</th>
               <th>Risk Score</th>
               <th>Pattern</th>
@@ -100,16 +123,23 @@
           </thead>
           <tbody>
           {% for txn in transactions %}
-          <tr data-risk="{{ txn.risk_level }}" data-status="{{ txn.decision }}"
+          <tr data-risk="{{ txn.risk_level }}"
+              data-status="{{ txn.decision }}"
+              data-source="{{ 'customer' if txn.get('submitted_by_user') else 'analyst' }}"
               onclick="window.location='/transaction/{{ txn.id }}'">
             <td>
               <span class="txn-id">{{ txn.id }}</span>
               {% if txn.get('submitted_by_user') %}
-                <span class="badge badge-blue" style="font-size:.6rem;padding:1px 5px;margin-left:4px">Customer</span>
+                <span class="badge badge-blue" style="font-size:.6rem;padding:1px 6px;margin-left:4px">Customer</span>
+              {% endif %}
+              {% if txn.get('family_approval_status') == 'pending' %}
+                <span class="badge" style="font-size:.6rem;padding:1px 6px;margin-left:2px;background:rgba(245,166,35,0.12);color:#f5a623;border:1px solid rgba(245,166,35,0.25)">🔐 Family</span>
+              {% elif txn.get('family_approval_status') == 'approved' %}
+                <span class="badge badge-low" style="font-size:.6rem;padding:1px 6px;margin-left:2px">✓ Guardian</span>
               {% endif %}
             </td>
             <td>{{ txn.cardholder }}</td>
-            <td><span class="amount">${{ "%.2f"|format(txn.amount) }}</span></td>
+            <td><span class="amount">£{{ "%.2f"|format(txn.amount) }}</span></td>
             <td>
               <div class="merchant-name">{{ txn.merchant }}</div>
               <div class="merchant-type">{{ txn.merchant_type.replace('_', ' ') }}</div>
@@ -153,6 +183,7 @@
                 {% if txn.decision == 'pending' %}● Pending
                 {% elif txn.decision == 'legitimate' %}✓ Legitimate
                 {% elif txn.decision == 'suspicious' %}⚑ Suspicious
+                {% elif txn.decision == 'rejected_family' %}✕ Family Rejected
                 {% else %}↑ Escalated{% endif %}
               </span>
             </td>
@@ -166,24 +197,26 @@
           {% endfor %}
           </tbody>
         </table>
+        <div id="emptyState" style="display:none;text-align:center;padding:3rem;color:var(--text-muted);font-size:0.85rem">
+          No transactions match this filter.
+        </div>
       </div>
     </div>
 
   </main>
 </div>
 
-<!-- ── Simulate Transaction Modal ───────────────────────────────────────── -->
+<!-- ── Simulate Transaction Modal ── -->
 <div id="simModal" class="modal-overlay" style="display:none" aria-modal="true" role="dialog">
   <div class="modal-card fade-in">
     <div class="modal-header">
       <div>
-        <div class="modal-title">Simulate Incoming Transaction</div>
-        <div class="modal-sub">Fill in the transaction details. The fraud model will score it automatically.</div>
+        <div class="modal-title">⚡ Simulate Incoming Transaction</div>
+        <div class="modal-sub">Fill in fields — the fraud model scores it automatically.</div>
       </div>
       <button class="modal-close" id="closeModal" aria-label="Close">✕</button>
     </div>
 
-    <!-- Quick-fill presets -->
     <div class="preset-row">
       <span style="font-size:.72rem;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px">Quick fill:</span>
       <button class="preset-btn" data-preset="high">🔴 High-Risk Pattern</button>
@@ -193,13 +226,12 @@
 
     <form id="simForm">
       <div class="modal-form-grid">
-
         <div class="field">
           <label>Cardholder Name</label>
           <input type="text" name="cardholder" placeholder="e.g. Sarah Johnson" required>
         </div>
         <div class="field">
-          <label>Amount (USD $)</label>
+          <label>Amount (£)</label>
           <input type="number" name="amount" min="1" step="0.01" placeholder="e.g. 2500.00" required>
         </div>
         <div class="field">
@@ -225,7 +257,6 @@
             <option value="retail">Retail</option>
           </select>
         </div>
-
         <div class="field">
           <label>Account Age (days)</label>
           <input type="number" name="account_age_days" min="0" max="9999" placeholder="e.g. 365">
@@ -242,7 +273,6 @@
           <label>Hour of Transaction (0–23)</label>
           <input type="number" name="time_of_day" min="0" max="23" placeholder="e.g. 14">
         </div>
-
         <div class="field">
           <label>Transactions in Last Hour</label>
           <input type="number" name="num_transactions_1h" min="0" max="50" placeholder="e.g. 3">
@@ -251,7 +281,6 @@
           <label>Distance from Home (km)</label>
           <input type="number" name="distance_from_home_km" min="0" step="1" placeholder="e.g. 120">
         </div>
-
         <div class="field" style="grid-column:1/-1">
           <label>Country Risk Score: <span id="crLabel">0.20</span></label>
           <input type="range" name="country_risk_score" min="0" max="1" step="0.01" value="0.20"
@@ -260,7 +289,6 @@
             <span>0.00 Low risk</span><span>0.50 Medium</span><span>1.00 High risk</span>
           </div>
         </div>
-
         <div class="field" style="grid-column:1/-1">
           <label class="toggle-label">
             <input type="checkbox" name="is_new_beneficiary" id="newBenCheck">
@@ -268,7 +296,6 @@
             New beneficiary (first time sending to this account/merchant)
           </label>
         </div>
-
       </div>
 
       <div id="simError" class="alert alert-error" style="display:none"></div>

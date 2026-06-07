@@ -1,6 +1,6 @@
 import os
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import FastAPI, Request, Form, HTTPException
@@ -12,17 +12,42 @@ from openai import OpenAI
 
 from data import TRANSACTIONS, get_transaction, _txn_index, USER_ACCOUNTS
 
-SECRET_KEY = os.environ.get("SESSION_SECRET", "dev-fallback-key")
+SECRET_KEY  = os.environ.get("SESSION_SECRET", "dev-fallback-key")
 GROK_API_KEY = os.environ.get("GROK_API_KEY")
 
-signer = URLSafeSerializer(SECRET_KEY, salt="session")
+signer   = URLSafeSerializer(SECRET_KEY, salt="session")
 sessions: dict[str, dict] = {}
 
 USERS = {
-    "analyst":  {"password": "fraud2024",  "role": "analyst", "name": "Alex Chen"},
-    "senior":   {"password": "senior2024", "role": "senior",  "name": "Dr. Priya Mehta"},
-    "user1":    {"password": "user2024",   "role": "user",    "name": "Jamie Clarke"},
-    "user2":    {"password": "user2024",   "role": "user",    "name": "Sam Patel"},
+    "analyst": {"password": "fraud2024",  "role": "analyst", "name": "Alex Chen"},
+    "senior":  {"password": "senior2024", "role": "senior",  "name": "Dr. Priya Mehta"},
+    "user1":   {"password": "user2024",   "role": "user",    "name": "Jamie Clarke"},
+    "user2":   {"password": "user2024",   "role": "user",    "name": "Sam Patel"},
+}
+
+# ── Family Guardian ───────────────────────────────────────────────────────────
+# user1 (Jamie = Father) large transfers need user2 (Sam = Son) approval
+FAMILY_LINKS: dict[str, str] = {
+    "user1": "user2",
+}
+FAMILY_APPROVAL_THRESHOLD = 5000.0  # £5,000+
+
+FAMILY_NAMES = {
+    "user1": "Jamie Clarke",
+    "user2": "Sam Patel",
+}
+FAMILY_RELATIONS = {
+    "user1": "Father",
+    "user2": "Son",
+}
+
+# ── RBI Cooling Periods ───────────────────────────────────────────────────────
+RBI_COOLING_MINUTES: dict[str, int] = {
+    "bank_transfer":      30,
+    "card_payment":       15,
+    "international_wire": 120,
+    "cryptocurrency":     240,   # RBI digital asset guidelines
+    "mobile_payment":     30,
 }
 
 grok_client: Optional[OpenAI] = None
@@ -33,6 +58,8 @@ app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
 
 def get_session(request: Request) -> Optional[dict]:
     token = request.cookies.get("session_id")
@@ -46,15 +73,29 @@ def get_session(request: Request) -> Optional[dict]:
 
 
 def risk_level(score: float) -> str:
-    if score >= 0.75:
-        return "high"
-    if score >= 0.45:
-        return "medium"
+    if score >= 0.75: return "high"
+    if score >= 0.45: return "medium"
     return "low"
 
 
-def compute_risk(d: dict) -> tuple[float, dict, str]:
-    """Return (risk_score, feature_importances, pattern_label) from raw transaction fields."""
+def enrich_transfer(t: dict, now: datetime) -> dict:
+    """Add cooling_active, cooling_remaining_mins to a transfer dict."""
+    result = dict(t)
+    cooling_until_str = t.get("cooling_until")
+    if cooling_until_str:
+        cooling_dt = datetime.strptime(cooling_until_str, "%Y-%m-%d %H:%M:%S")
+        remaining  = max(0, int((cooling_dt - now).total_seconds()))
+        result["cooling_active"]        = remaining > 0
+        result["cooling_remaining_mins"] = remaining // 60
+        result["cooling_remaining_secs"] = remaining % 60
+    else:
+        result["cooling_active"]         = False
+        result["cooling_remaining_mins"] = 0
+        result["cooling_remaining_secs"] = 0
+    return result
+
+
+def compute_risk(d: dict) -> tuple:
     velocity   = float(d.get("num_transactions_1h", 1))
     device_age = float(d.get("device_age_days", 180))
     new_ben    = bool(d.get("is_new_beneficiary", False))
@@ -65,7 +106,6 @@ def compute_risk(d: dict) -> tuple[float, dict, str]:
     credit     = float(d.get("credit_score", 700))
     amount     = float(d.get("amount", 100))
 
-    # SHAP-style contributions (positive = raises fraud prob)
     fi = {
         "num_transactions_1h":   round(min((velocity - 2) / 16.0, 0.32), 3),
         "device_age_days":       round(max(min((8 - device_age) / 28.0, 0.28), -0.12), 3),
@@ -77,11 +117,9 @@ def compute_risk(d: dict) -> tuple[float, dict, str]:
         "credit_score":          round(min((720 - credit) / 1400.0, 0.06), 3),
         "amount":                round(min(amount / 35000.0, 0.06), 3),
     }
-
-    base = 0.12
+    base       = 0.12
     risk_score = round(min(max(base + sum(max(v, 0) for v in fi.values()), 0.05), 0.98), 2)
 
-    # Pick pattern label from dominant positive feature
     pos = {k: v for k, v in fi.items() if v > 0}
     top = max(pos, key=pos.get) if pos else "num_transactions_1h"
     pattern_map = {
@@ -97,21 +135,22 @@ def compute_risk(d: dict) -> tuple[float, dict, str]:
     }
     pattern = pattern_map.get(top, "Anomalous Pattern")
 
-    # Comparable cases (scan existing data for similar risk range)
-    similar = [t for t in TRANSACTIONS if abs(t["risk_score"] - risk_score) < 0.18]
-    fraud_in_similar = [t for t in similar if t.get("decision") == "suspicious"]
+    similar             = [t for t in TRANSACTIONS if abs(t["risk_score"] - risk_score) < 0.18]
+    fraud_in_similar    = [t for t in similar if t.get("decision") == "suspicious"]
     comparable_fraud_rate = round(len(fraud_in_similar) / max(len(similar), 1), 2)
-    similar_cases = max(len(similar) * 12, 40)  # scale up for demo realism
+    similar_cases       = max(len(similar) * 12, 40)
 
     return risk_score, fi, pattern, comparable_fraud_rate, similar_cases
 
 
-# ── Auth ────────────────────────────────────────────────────────────────────
+# ── Auth ──────────────────────────────────────────────────────────────────────
 
 @app.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request):
-    if get_session(request):
-        return RedirectResponse("/", status_code=302)
+    session = get_session(request)
+    if session:
+        dest = "/user" if session["role"] == "user" else "/dashboard"
+        return RedirectResponse(dest, status_code=302)
     return templates.TemplateResponse(request, "login.html", {"error": None})
 
 
@@ -126,8 +165,8 @@ async def login(request: Request,
     session_id = str(uuid.uuid4())
     sessions[session_id] = {"username": username, "role": user["role"], "name": user["name"]}
     token = signer.dumps(session_id)
-    dest = "/user" if user["role"] == "user" else "/"
-    resp = RedirectResponse(dest, status_code=302)
+    dest  = "/user" if user["role"] == "user" else "/dashboard"
+    resp  = RedirectResponse(dest, status_code=302)
     resp.set_cookie("session_id", token, httponly=True, samesite="lax", max_age=86400)
     return resp
 
@@ -141,33 +180,24 @@ async def logout(request: Request):
             sessions.pop(session_id, None)
         except BadSignature:
             pass
-    resp = RedirectResponse("/login", status_code=302)
+    resp = RedirectResponse("/", status_code=302)
     resp.delete_cookie("session_id")
     return resp
 
 
-# ── Pages ────────────────────────────────────────────────────────────────────
-
-@app.get("/user", response_class=HTMLResponse)
-async def user_portal(request: Request):
-    session = get_session(request)
-    if not session:
-        return RedirectResponse("/login", status_code=302)
-    if session["role"] != "user":
-        return RedirectResponse("/", status_code=302)
-    username = session["username"]
-    account = {**USER_ACCOUNTS[username], "name": session["name"]}
-    my_transfers = [t for t in TRANSACTIONS if t.get("submitted_by_user") == username]
-    pending_amount = sum(t["amount"] for t in my_transfers if t["decision"] == "pending")
-    return templates.TemplateResponse(request, "user_portal.html", {
-        "session": session,
-        "account": account,
-        "my_transfers": my_transfers,
-        "pending_amount": pending_amount,
-    })
-
+# ── Pages ─────────────────────────────────────────────────────────────────────
 
 @app.get("/", response_class=HTMLResponse)
+async def home(request: Request):
+    """Public homepage — redirect to correct portal if already logged in."""
+    session = get_session(request)
+    if session:
+        dest = "/user" if session["role"] == "user" else "/dashboard"
+        return RedirectResponse(dest, status_code=302)
+    return templates.TemplateResponse(request, "home.html", {})
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
 async def dashboard(request: Request):
     session = get_session(request)
     if not session:
@@ -176,16 +206,62 @@ async def dashboard(request: Request):
         return RedirectResponse("/user", status_code=302)
 
     stats = {
-        "total":   len(TRANSACTIONS),
-        "high":    sum(1 for t in TRANSACTIONS if t["risk_score"] >= 0.75),
-        "medium":  sum(1 for t in TRANSACTIONS if 0.45 <= t["risk_score"] < 0.75),
-        "pending": sum(1 for t in TRANSACTIONS if t["decision"] == "pending"),
+        "total":    len(TRANSACTIONS),
+        "high":     sum(1 for t in TRANSACTIONS if t["risk_score"] >= 0.75),
+        "medium":   sum(1 for t in TRANSACTIONS if 0.45 <= t["risk_score"] < 0.75),
+        "pending":  sum(1 for t in TRANSACTIONS if t["decision"] == "pending"),
+        "customer": sum(1 for t in TRANSACTIONS if t.get("submitted_by_user")),
     }
-    txns_with_level = [{**t, "risk_level": risk_level(t["risk_score"])} for t in TRANSACTIONS]
+    txns_with_level = [
+        {**t, "risk_level": risk_level(t["risk_score"])}
+        for t in TRANSACTIONS
+    ]
     return templates.TemplateResponse(request, "dashboard.html", {
-        "session": session,
+        "session":      session,
         "transactions": txns_with_level,
-        "stats": stats,
+        "stats":        stats,
+    })
+
+
+@app.get("/user", response_class=HTMLResponse)
+async def user_portal(request: Request):
+    session = get_session(request)
+    if not session:
+        return RedirectResponse("/login", status_code=302)
+    if session["role"] != "user":
+        return RedirectResponse("/dashboard", status_code=302)
+
+    username = session["username"]
+    account  = {**USER_ACCOUNTS[username], "name": session["name"]}
+    now      = datetime.now()
+
+    # My transfers enriched with cooling info
+    my_transfers = [
+        enrich_transfer(t, now)
+        for t in TRANSACTIONS
+        if t.get("submitted_by_user") == username
+    ]
+    pending_amount = sum(
+        t["amount"] for t in my_transfers
+        if t["decision"] == "pending" and t.get("family_approval_status") != "rejected"
+    )
+
+    # Transactions where THIS user is the family approver
+    family_approvals = [
+        enrich_transfer(t, now)
+        for t in TRANSACTIONS
+        if t.get("family_approver") == username
+        and t.get("family_approval_status") == "pending"
+    ]
+
+    return templates.TemplateResponse(request, "user_portal.html", {
+        "session":          session,
+        "account":          account,
+        "my_transfers":     my_transfers,
+        "pending_amount":   pending_amount,
+        "family_approvals": family_approvals,
+        "FAMILY_NAMES":     FAMILY_NAMES,
+        "FAMILY_RELATIONS": FAMILY_RELATIONS,
     })
 
 
@@ -199,11 +275,11 @@ async def transaction_detail(request: Request, txn_id: str):
         raise HTTPException(status_code=404, detail="Transaction not found")
     return templates.TemplateResponse(request, "transaction.html", {
         "session": session,
-        "txn": {**txn, "risk_level": risk_level(txn["risk_score"])},
+        "txn":     {**txn, "risk_level": risk_level(txn["risk_score"])},
     })
 
 
-# ── API ──────────────────────────────────────────────────────────────────────
+# ── API ───────────────────────────────────────────────────────────────────────
 
 @app.post("/api/explain/{txn_id}")
 async def explain_transaction(txn_id: str, request: Request):
@@ -213,13 +289,12 @@ async def explain_transaction(txn_id: str, request: Request):
     txn = get_transaction(txn_id)
     if not txn:
         raise HTTPException(status_code=404)
-
     if not grok_client:
-        return JSONResponse({"explanation": "⚠️ GROK_API_KEY is not configured.", "error": True})
+        return JSONResponse({"explanation": "⚠️ GROK_API_KEY not configured.", "error": True})
 
-    fi = txn["feature_importances"]
+    fi       = txn["feature_importances"]
     fi_sorted = sorted(fi.items(), key=lambda x: abs(x[1]), reverse=True)
-    fi_lines = "\n".join(
+    fi_lines  = "\n".join(
         f"  • {k.replace('_', ' ').title()}: "
         f"{'↑' if v > 0 else '↓'} {abs(v):.3f} "
         f"({'raises' if v > 0 else 'lowers'} fraud probability)"
@@ -229,7 +304,7 @@ async def explain_transaction(txn_id: str, request: Request):
     prompt = f"""You are a fraud analyst trainer helping a junior analyst understand a flagged transaction.
 
 TRANSACTION:
-- ID: {txn['id']}  |  Amount: ${txn['amount']:,.2f}
+- ID: {txn['id']}  |  Amount: £{txn['amount']:,.2f}
 - Merchant: {txn['merchant']} ({txn['merchant_type'].replace('_', ' ')})
 - Timestamp: {txn['timestamp']}  (hour {txn['time_of_day']:02d}:00)
 - Model risk score: {txn['risk_score']:.0%}
@@ -239,21 +314,22 @@ TRANSACTION:
 - Distance from home: {txn['distance_from_home_km']} km
 - New beneficiary: {'Yes' if txn['is_new_beneficiary'] else 'No'}
 - Country risk score: {txn['country_risk_score']:.2f} / 1.00
+- Family approval: {txn.get('family_approval_status', 'N/A')}
 
-SHAP FEATURE IMPORTANCES (what drove the model's score):
+SHAP FEATURE IMPORTANCES:
 {fi_lines}
 
 HISTORICAL CONTEXT:
 - Similar past cases: {txn['similar_cases']}
 - Fraud rate among similar patterns: {txn['comparable_fraud_rate']:.0%}
 
-Write a plain-language explanation with exactly these four sections (use the bold headers):
+Write a plain-language explanation with exactly these four sections (bold headers):
 
 **Why This Was Flagged**
-Describe the top 3 risk factors in simple, specific terms — mention the actual numbers.
+Top 3 risk factors in simple, specific terms — mention actual numbers.
 
 **What Makes This Suspicious**
-Compare to what a normal transaction looks like vs. what we're seeing here.
+Compare to normal transaction behaviour vs. what we see here.
 
 **What to Verify**
 Give the analyst 2–3 concrete things to check before deciding.
@@ -268,77 +344,66 @@ Rules: under 320 words total, no jargon, conversational tone, do NOT make the fi
             model="llama-3.3-70b-versatile",
             max_tokens=700,
             messages=[
-                {"role": "system", "content": "You are an expert fraud analyst trainer. Write clearly and specifically for junior analysts."},
-                {"role": "user", "content": prompt},
+                {"role": "system", "content": "You are an expert fraud analyst trainer. Write clearly for junior analysts."},
+                {"role": "user",   "content": prompt},
             ],
         )
         return JSONResponse({"explanation": resp.choices[0].message.content, "error": False})
     except Exception as exc:
-        return JSONResponse({"explanation": f"Error from Grok API: {exc}", "error": True})
+        return JSONResponse({"explanation": f"Error from Groq API: {exc}", "error": True})
 
 
 @app.post("/api/transactions")
 async def create_transaction(request: Request):
+    """Analyst simulate-transaction endpoint."""
     session = get_session(request)
     if not session:
         raise HTTPException(status_code=401)
     body = await request.json()
 
-    # Required fields
-    cardholder = str(body.get("cardholder", "Unknown")).strip() or "Unknown"
-    amount = float(body.get("amount", 100))
-    merchant = str(body.get("merchant", "Unknown Merchant")).strip()
-    merchant_type = str(body.get("merchant_type", "retail"))
-    time_of_day = int(body.get("time_of_day", 12))
-    account_age_days = int(body.get("account_age_days", 365))
-    device_age_days = int(body.get("device_age_days", 180))
-    credit_score = int(body.get("credit_score", 700))
+    cardholder          = str(body.get("cardholder", "Unknown")).strip() or "Unknown"
+    amount              = float(body.get("amount", 100))
+    merchant            = str(body.get("merchant", "Unknown Merchant")).strip()
+    merchant_type       = str(body.get("merchant_type", "retail"))
+    time_of_day         = int(body.get("time_of_day", 12))
+    account_age_days    = int(body.get("account_age_days", 365))
+    device_age_days     = int(body.get("device_age_days", 180))
+    credit_score        = int(body.get("credit_score", 700))
     num_transactions_1h = int(body.get("num_transactions_1h", 1))
     distance_from_home_km = float(body.get("distance_from_home_km", 0))
-    is_new_beneficiary = bool(body.get("is_new_beneficiary", False))
-    country_risk_score = round(float(body.get("country_risk_score", 0.2)), 2)
+    is_new_beneficiary  = bool(body.get("is_new_beneficiary", False))
+    country_risk_score  = round(float(body.get("country_risk_score", 0.2)), 2)
 
     data = {
-        "num_transactions_1h": num_transactions_1h,
-        "device_age_days": device_age_days,
-        "is_new_beneficiary": is_new_beneficiary,
+        "num_transactions_1h":   num_transactions_1h,
+        "device_age_days":       device_age_days,
+        "is_new_beneficiary":    is_new_beneficiary,
         "distance_from_home_km": distance_from_home_km,
-        "time_of_day": time_of_day,
-        "country_risk_score": country_risk_score,
-        "account_age_days": account_age_days,
-        "credit_score": credit_score,
-        "amount": amount,
+        "time_of_day":           time_of_day,
+        "country_risk_score":    country_risk_score,
+        "account_age_days":      account_age_days,
+        "credit_score":          credit_score,
+        "amount":                amount,
     }
     risk_score, fi, pattern, comp_fraud_rate, sim_cases = compute_risk(data)
 
-    # Generate a unique ID
-    seq = len(TRANSACTIONS) + 1
-    txn_id = f"TXN-USER-{seq:03d}"
+    seq       = len(TRANSACTIONS) + 1
+    txn_id    = f"TXN-SIM-{seq:03d}"
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     txn = {
-        "id": txn_id,
-        "amount": amount,
-        "merchant": merchant,
-        "merchant_type": merchant_type,
-        "cardholder": cardholder,
-        "timestamp": timestamp,
-        "time_of_day": time_of_day,
-        "account_age_days": account_age_days,
-        "device_age_days": device_age_days,
-        "credit_score": credit_score,
-        "num_transactions_1h": num_transactions_1h,
+        "id": txn_id, "amount": amount, "merchant": merchant,
+        "merchant_type": merchant_type, "cardholder": cardholder,
+        "timestamp": timestamp, "time_of_day": time_of_day,
+        "account_age_days": account_age_days, "device_age_days": device_age_days,
+        "credit_score": credit_score, "num_transactions_1h": num_transactions_1h,
         "distance_from_home_km": distance_from_home_km,
         "is_new_beneficiary": is_new_beneficiary,
         "country_risk_score": country_risk_score,
-        "risk_score": risk_score,
-        "decision": "pending",
-        "decided_by": None,
-        "decided_at": None,
-        "comparable_fraud_rate": comp_fraud_rate,
-        "similar_cases": sim_cases,
-        "pattern": pattern,
-        "feature_importances": fi,
+        "risk_score": risk_score, "decision": "pending",
+        "decided_by": None, "decided_at": None,
+        "comparable_fraud_rate": comp_fraud_rate, "similar_cases": sim_cases,
+        "pattern": pattern, "feature_importances": fi,
         "created_by": session["username"],
     }
     TRANSACTIONS.append(txn)
@@ -352,25 +417,27 @@ async def user_transfer(request: Request):
     if not session:
         raise HTTPException(status_code=401)
     if session["role"] != "user":
-        raise HTTPException(status_code=403, detail="Only customer accounts can submit transfers")
+        raise HTTPException(status_code=403)
     username = session["username"]
-    account = USER_ACCOUNTS.get(username)
+    account  = USER_ACCOUNTS.get(username)
     if not account:
         raise HTTPException(status_code=404)
 
-    body = await request.json()
-    recipient   = str(body.get("recipient", "Unknown")).strip() or "Unknown"
-    amount      = float(body.get("amount", 10))
-    xfer_type   = str(body.get("transfer_type", "bank_transfer"))
-    reference   = str(body.get("reference", "")).strip()
+    body       = await request.json()
+    recipient  = str(body.get("recipient", "Unknown")).strip() or "Unknown"
+    amount     = float(body.get("amount", 10))
+    xfer_type  = str(body.get("transfer_type", "bank_transfer"))
+    reference  = str(body.get("reference", "")).strip()
 
-    # Map transfer type to country/distance risk
-    intl_types = {"international_wire", "cryptocurrency"}
+    intl_types   = {"international_wire", "cryptocurrency"}
     country_risk = 0.55 if xfer_type in intl_types else 0.18
     distance_km  = 3800.0 if xfer_type in intl_types else 5.0
 
-    now = datetime.now()
-    # Count how many transfers this user has submitted in the last hour (velocity)
+    now           = datetime.now()
+    cooling_mins  = RBI_COOLING_MINUTES.get(xfer_type, 30)
+    cooling_until = (now + timedelta(minutes=cooling_mins)).strftime("%Y-%m-%d %H:%M:%S")
+
+    # Velocity: count recent transfers by this user in last hour
     recent_count = sum(
         1 for t in TRANSACTIONS
         if t.get("submitted_by_user") == username
@@ -391,39 +458,93 @@ async def user_transfer(request: Request):
     }
     risk_score, fi, pattern, comp_fraud_rate, sim_cases = compute_risk(data)
 
-    seq = len(TRANSACTIONS) + 1
+    seq    = len(TRANSACTIONS) + 1
     txn_id = f"TXN-USR-{seq:03d}"
-    merchant_label = f"{recipient}" + (f" — {reference}" if reference else "")
+    merchant_label = recipient + (f" — {reference}" if reference else "")
+
+    # Family Guardian: large transfers need family member approval
+    family_approver         = FAMILY_LINKS.get(username)
+    requires_family         = bool(family_approver and amount >= FAMILY_APPROVAL_THRESHOLD)
 
     txn = {
-        "id":                    txn_id,
-        "amount":                amount,
-        "merchant":              merchant_label,
-        "merchant_type":         xfer_type,
-        "cardholder":            session["name"],
-        "timestamp":             now.strftime("%Y-%m-%d %H:%M:%S"),
-        "time_of_day":           now.hour,
-        "account_age_days":      account["account_age_days"],
-        "device_age_days":       account["device_age_days"],
-        "credit_score":          account["credit_score"],
-        "num_transactions_1h":   num_transactions_1h,
-        "distance_from_home_km": distance_km,
-        "is_new_beneficiary":    True,
-        "country_risk_score":    country_risk,
-        "risk_score":            risk_score,
-        "decision":              "pending",
-        "decided_by":            None,
-        "decided_at":            None,
-        "comparable_fraud_rate": comp_fraud_rate,
-        "similar_cases":         sim_cases,
-        "pattern":               pattern,
-        "feature_importances":   fi,
-        "submitted_by_user":     username,
-        "created_by":            username,
+        "id":                     txn_id,
+        "amount":                 amount,
+        "merchant":               merchant_label,
+        "merchant_type":          xfer_type,
+        "cardholder":             session["name"],
+        "timestamp":              now.strftime("%Y-%m-%d %H:%M:%S"),
+        "time_of_day":            now.hour,
+        "account_age_days":       account["account_age_days"],
+        "device_age_days":        account["device_age_days"],
+        "credit_score":           account["credit_score"],
+        "num_transactions_1h":    num_transactions_1h,
+        "distance_from_home_km":  distance_km,
+        "is_new_beneficiary":     True,
+        "country_risk_score":     country_risk,
+        "risk_score":             risk_score,
+        "decision":               "pending",
+        "decided_by":             None,
+        "decided_at":             None,
+        "comparable_fraud_rate":  comp_fraud_rate,
+        "similar_cases":          sim_cases,
+        "pattern":                pattern,
+        "feature_importances":    fi,
+        "submitted_by_user":      username,
+        "created_by":             username,
+        # RBI cooling
+        "cooling_until":          cooling_until,
+        "cooling_minutes":        cooling_mins,
+        # Family Guardian
+        "requires_family_approval": requires_family,
+        "family_approval_status":   "pending" if requires_family else None,
+        "family_approver":          family_approver if requires_family else None,
+        "family_approved_by":       None,
+        "family_approved_at":       None,
     }
     TRANSACTIONS.append(txn)
     _txn_index[txn_id] = txn
-    return JSONResponse({"id": txn_id, "amount": amount, "risk_score": risk_score, "pattern": pattern})
+
+    return JSONResponse({
+        "id":                     txn_id,
+        "amount":                 amount,
+        "risk_score":             risk_score,
+        "pattern":                pattern,
+        "cooling_minutes":        cooling_mins,
+        "requires_family_approval": requires_family,
+    })
+
+
+@app.post("/api/family/{txn_id}/approve")
+async def family_approve(txn_id: str, request: Request):
+    session = get_session(request)
+    if not session or session["role"] != "user":
+        raise HTTPException(status_code=401)
+    txn = get_transaction(txn_id)
+    if not txn:
+        raise HTTPException(status_code=404)
+    if txn.get("family_approver") != session["username"]:
+        raise HTTPException(status_code=403, detail="Not the designated approver")
+    txn["family_approval_status"] = "approved"
+    txn["family_approved_by"]     = session["username"]
+    txn["family_approved_at"]     = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return JSONResponse({"success": True})
+
+
+@app.post("/api/family/{txn_id}/reject")
+async def family_reject(txn_id: str, request: Request):
+    session = get_session(request)
+    if not session or session["role"] != "user":
+        raise HTTPException(status_code=401)
+    txn = get_transaction(txn_id)
+    if not txn:
+        raise HTTPException(status_code=404)
+    if txn.get("family_approver") != session["username"]:
+        raise HTTPException(status_code=403, detail="Not the designated approver")
+    txn["family_approval_status"] = "rejected"
+    txn["family_approved_by"]     = session["username"]
+    txn["family_approved_at"]     = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    txn["decision"]               = "rejected_family"
+    return JSONResponse({"success": True})
 
 
 @app.post("/api/transactions/{txn_id}/decision")
@@ -431,14 +552,14 @@ async def record_decision(txn_id: str, request: Request):
     session = get_session(request)
     if not session:
         raise HTTPException(status_code=401)
-    body = await request.json()
+    body     = await request.json()
     decision = body.get("decision")
     if decision not in ("legitimate", "suspicious", "escalate"):
         raise HTTPException(status_code=400, detail="Invalid decision value")
     txn = get_transaction(txn_id)
     if not txn:
         raise HTTPException(status_code=404)
-    txn["decision"] = decision
-    txn["decided_by"] = session["username"]
-    txn["decided_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    txn["decision"]    = decision
+    txn["decided_by"]  = session["username"]
+    txn["decided_at"]  = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     return JSONResponse({"success": True, "decision": decision, "decided_by": session["name"]})

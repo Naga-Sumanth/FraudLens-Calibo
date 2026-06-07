@@ -1,20 +1,71 @@
 (() => {
-  // ── Filtering ─────────────────────────────────────────────────────────────
+  const rows = Array.from(document.querySelectorAll('tbody tr[data-risk]'));
+  let activeTab = 'all';
+
+  // ── NAV TABS ──────────────────────────────────────────────────────────────
+  const navTabs  = document.querySelectorAll('.nav-tab');
+  const tableTitleEl = document.getElementById('tableTitle');
+
+  const TAB_TITLES = {
+    all:      'All Flagged Transactions',
+    high:     'High Risk Transactions',
+    pending:  'Pending Review',
+    customer: 'Customer Transfers',
+    decided:  'Decided Transactions',
+  };
+
+  navTabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      navTabs.forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      activeTab = tab.dataset.filter;
+      if (tableTitleEl) tableTitleEl.textContent = TAB_TITLES[activeTab] || 'Transactions';
+
+      // Reset search/risk/status dropdowns when switching tabs
+      const search = document.getElementById('searchInput');
+      const riskF  = document.getElementById('riskFilter');
+      const statF  = document.getElementById('statusFilter');
+      if (search) search.value = '';
+      if (riskF)  riskF.value  = '';
+      if (statF)  statF.value  = '';
+
+      filterRows();
+    });
+  });
+
+  // ── FILTERING ─────────────────────────────────────────────────────────────
   const search       = document.getElementById('searchInput');
   const riskFilter   = document.getElementById('riskFilter');
   const statusFilter = document.getElementById('statusFilter');
-  const rows         = Array.from(document.querySelectorAll('tbody tr[data-risk]'));
+  const emptyState   = document.getElementById('emptyState');
 
   function filterRows() {
-    const q      = search.value.toLowerCase();
-    const risk   = riskFilter.value;
-    const status = statusFilter.value;
+    const q      = (search?.value || '').toLowerCase();
+    const risk   = riskFilter?.value  || '';
+    const status = statusFilter?.value || '';
+
+    let visible = 0;
     rows.forEach(row => {
+      const matchTab = matchesTab(row, activeTab);
       const matchText   = !q      || row.textContent.toLowerCase().includes(q);
       const matchRisk   = !risk   || row.dataset.risk   === risk;
-      const matchStatus = !status || row.dataset.status === status;
-      row.style.display = matchText && matchRisk && matchStatus ? '' : 'none';
+      const matchStatus = !status || row.dataset.status.startsWith(status);
+      const show = matchTab && matchText && matchRisk && matchStatus;
+      row.style.display = show ? '' : 'none';
+      if (show) visible++;
     });
+    if (emptyState) emptyState.style.display = visible === 0 ? 'block' : 'none';
+  }
+
+  function matchesTab(row, tab) {
+    switch (tab) {
+      case 'all':      return true;
+      case 'high':     return row.dataset.risk === 'high';
+      case 'pending':  return row.dataset.status === 'pending';
+      case 'customer': return row.dataset.source === 'customer';
+      case 'decided':  return row.dataset.status !== 'pending';
+      default:         return true;
+    }
   }
 
   search?.addEventListener('input', filterRows);
@@ -24,17 +75,17 @@
   // Animate risk bars on load
   document.querySelectorAll('.risk-mini-fill').forEach(el => {
     const w = el.dataset.width;
-    setTimeout(() => { el.style.width = w + '%'; }, 100);
+    setTimeout(() => { el.style.width = w + '%'; }, 120);
   });
 
-  // ── Modal open / close ────────────────────────────────────────────────────
-  const modal       = document.getElementById('simModal');
-  const openBtn     = document.getElementById('openSimBtn');
-  const closeBtn    = document.getElementById('closeModal');
-  const cancelBtn   = document.getElementById('cancelModal');
+  // ── MODAL OPEN / CLOSE ────────────────────────────────────────────────────
+  const modal     = document.getElementById('simModal');
+  const openBtn   = document.getElementById('openSimBtn');
+  const closeBtn  = document.getElementById('closeModal');
+  const cancelBtn = document.getElementById('cancelModal');
 
   function openModal()  { modal.style.display = 'flex'; document.body.style.overflow = 'hidden'; }
-  function closeModal() { modal.style.display = 'none';  document.body.style.overflow = '';      }
+  function closeModal() { modal.style.display = 'none';  document.body.style.overflow = ''; }
 
   openBtn?.addEventListener('click', openModal);
   closeBtn?.addEventListener('click', closeModal);
@@ -42,14 +93,14 @@
   modal?.addEventListener('click', e => { if (e.target === modal) closeModal(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
-  // ── Country risk slider label ─────────────────────────────────────────────
+  // ── COUNTRY RISK SLIDER ───────────────────────────────────────────────────
   const crSlider = document.getElementById('crSlider');
   const crLabel  = document.getElementById('crLabel');
   crSlider?.addEventListener('input', () => {
     crLabel.textContent = parseFloat(crSlider.value).toFixed(2);
   });
 
-  // ── Quick-fill presets ────────────────────────────────────────────────────
+  // ── QUICK-FILL PRESETS ────────────────────────────────────────────────────
   const PRESETS = {
     high: {
       cardholder: 'Alex Novak', amount: 8500, merchant: 'CryptoSwift Exchange',
@@ -73,14 +124,14 @@
 
   function fillForm(preset) {
     const form = document.getElementById('simForm');
-    const p = PRESETS[preset];
+    const p    = PRESETS[preset];
     Object.entries(p).forEach(([key, val]) => {
       const el = form.elements[key];
       if (!el) return;
       if (el.type === 'checkbox') el.checked = val;
       else if (el.type === 'range') {
         el.value = val;
-        crLabel.textContent = parseFloat(val).toFixed(2);
+        if (crLabel) crLabel.textContent = parseFloat(val).toFixed(2);
       } else {
         el.value = val;
       }
@@ -91,7 +142,7 @@
     btn.addEventListener('click', () => fillForm(btn.dataset.preset));
   });
 
-  // ── Form submit → POST /api/transactions ──────────────────────────────────
+  // ── FORM SUBMIT → POST /api/transactions ──────────────────────────────────
   const form      = document.getElementById('simForm');
   const submitBtn = document.getElementById('simSubmitBtn');
   const errBox    = document.getElementById('simError');
@@ -107,8 +158,8 @@
       amount:                parseFloat(form.elements.amount.value),
       merchant:              form.elements.merchant.value.trim(),
       merchant_type:         form.elements.merchant_type.value,
-      account_age_days:      parseInt(form.elements.account_age_days.value || 365),
-      device_age_days:       parseInt(form.elements.device_age_days.value  || 180),
+      account_age_days:      parseInt(form.elements.account_age_days.value  || 365),
+      device_age_days:       parseInt(form.elements.device_age_days.value   || 180),
       credit_score:          parseInt(form.elements.credit_score.value      || 700),
       time_of_day:           parseInt(form.elements.time_of_day.value       || 12),
       num_transactions_1h:   parseInt(form.elements.num_transactions_1h.value || 1),
@@ -119,17 +170,17 @@
 
     try {
       const res  = await fetch('/api/transactions', {
-        method: 'POST',
+        method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        body:    JSON.stringify(data),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.detail || 'Server error');
       window.location = `/transaction/${json.id}`;
     } catch (err) {
-      errBox.textContent = err.message;
+      errBox.textContent  = err.message;
       errBox.style.display = 'block';
-      submitBtn.disabled = false;
+      submitBtn.disabled  = false;
       submitBtn.textContent = '⚡ Run Fraud Model';
     }
   });

@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FraudLens — AI-Powered BFSI Fraud Detection</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    /* ── HOME PAGE STYLES ── */
+    body { overflow-x: hidden; }
+
+    .home-nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 2.5rem; height: 64px;
+      background: rgba(6,6,30,0.85); backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(0,212,200,0.1);
+    }
+    .home-nav-logo { display: flex; align-items: center; gap: 10px; font-size: 1.1rem; font-weight: 800; color: #fff; }
+    .home-nav-logo-icon {
+      width: 34px; height: 34px; border-radius: 9px;
+      background: linear-gradient(135deg, #00d4c8, #0099b0);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 18px rgba(0,212,200,0.4);
+    }
+    .home-nav-links { display: flex; align-items: center; gap: 2rem; }
+    .home-nav-links a { font-size: 0.85rem; color: #8892c0; font-weight: 500; text-decoration: none; transition: color .2s; }
+    .home-nav-links a:hover { color: #00d4c8; }
+    .home-nav-cta { display: flex; gap: 10px; }
+
+    /* ── HERO ── */
+    .hero {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      position: relative; overflow: hidden; padding: 6rem 2rem 4rem;
+      background: linear-gradient(145deg, #06061e 0%, #0a0a35 50%, #0d1535 100%);
+    }
+    .hero-grid {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,212,200,0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,212,200,0.05) 1px, transparent 1px);
+      background-size: 50px 50px;
+    }
+    .hero-glow {
+      position: absolute; width: 600px; height: 600px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(0,212,200,0.08) 0%, transparent 70%);
+      top: 50%; left: 50%; transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .hero-content {
+      position: relative; z-index: 1; text-align: center; max-width: 800px;
+    }
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 16px; border-radius: 20px; margin-bottom: 1.8rem;
+      background: rgba(0,212,200,0.08); border: 1px solid rgba(0,212,200,0.2);
+      font-size: 0.78rem; font-weight: 600; color: #00d4c8; letter-spacing: 0.3px;
+    }
+    .hero-badge span { width: 6px; height: 6px; border-radius: 50%; background: #00d4c8; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(1.4)} }
+
+    .hero h1 {
+      font-size: 4rem; font-weight: 900; line-height: 1.1;
+      letter-spacing: -2px; color: #fff; margin-bottom: 1.2rem;
+    }
+    .hero h1 em { font-style: normal; color: #00d4c8; }
+    .hero h1 .orange { color: #f5a623; }
+    .hero p {
+      font-size: 1.1rem; color: #6b7ab8; line-height: 1.7;
+      max-width: 580px; margin: 0 auto 2.5rem;
+    }
+    .hero-ctas { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; margin-bottom: 3rem; }
+    .btn-hero-primary {
+      padding: 14px 32px; border-radius: 8px; font-size: 0.95rem; font-weight: 700;
+      background: linear-gradient(135deg, #f5a623, #d4891a); color: #fff; border: none;
+      cursor: pointer; text-decoration: none; display: inline-block;
+      box-shadow: 0 4px 20px rgba(245,166,35,0.3); transition: all .2s;
+    }
+    .btn-hero-primary:hover { filter: brightness(1.1); transform: translateY(-2px); box-shadow: 0 8px 28px rgba(245,166,35,0.4); text-decoration: none; color: #fff; }
+    .btn-hero-outline {
+      padding: 14px 32px; border-radius: 8px; font-size: 0.95rem; font-weight: 600;
+      background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.2);
+      cursor: pointer; text-decoration: none; display: inline-block; transition: all .2s;
+    }
+    .btn-hero-outline:hover { border-color: #00d4c8; color: #00d4c8; background: rgba(0,212,200,0.06); text-decoration: none; }
+
+    .hero-stats {
+      display: flex; align-items: center; justify-content: center;
+      gap: 3rem; flex-wrap: wrap;
+    }
+    .hero-stat-val { font-size: 1.8rem; font-weight: 900; color: #fff; line-height: 1; }
+    .hero-stat-lbl { font-size: 0.72rem; color: #6b7ab8; margin-top: 3px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .hero-stat-divider { width: 1px; height: 36px; background: rgba(255,255,255,0.1); }
+
+    /* ── FEATURES ── */
+    .section { padding: 5rem 2rem; }
+    .section-inner { max-width: 1100px; margin: 0 auto; }
+    .section-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1.2px; color: #00d4c8; margin-bottom: 12px; text-align: center; }
+    .section-title { font-size: 2.2rem; font-weight: 900; letter-spacing: -0.8px; color: #fff; text-align: center; margin-bottom: 1rem; }
+    .section-sub { font-size: 1rem; color: #6b7ab8; text-align: center; max-width: 520px; margin: 0 auto 3rem; line-height: 1.7; }
+
+    .features-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem; }
+    .feature-card {
+      background: #0d0d35; border: 1px solid rgba(0,212,200,0.12);
+      border-radius: 14px; padding: 1.8rem; transition: all .25s;
+      position: relative; overflow: hidden;
+    }
+    .feature-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, #00d4c8, transparent);
+    }
+    .feature-card:hover { border-color: rgba(0,212,200,0.3); transform: translateY(-4px); box-shadow: 0 12px 40px rgba(0,212,200,0.08); }
+    .feature-icon {
+      width: 48px; height: 48px; border-radius: 12px; margin-bottom: 1.2rem;
+      background: rgba(0,212,200,0.1); border: 1px solid rgba(0,212,200,0.2);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .feature-card h3 { font-size: 1rem; font-weight: 700; color: #fff; margin-bottom: 8px; }
+    .feature-card p { font-size: 0.84rem; color: #6b7ab8; line-height: 1.6; }
+    .feature-tag {
+      display: inline-block; margin-top: 12px; padding: 3px 10px;
+      border-radius: 20px; font-size: 0.68rem; font-weight: 700;
+      background: rgba(0,212,200,0.08); color: #00d4c8; border: 1px solid rgba(0,212,200,0.15);
+    }
+
+    /* ── FAMILY GUARDIAN SPOTLIGHT ── */
+    .spotlight {
+      padding: 4rem 2rem; 
+      background: linear-gradient(135deg, #0a0a2e 0%, #0d1535 100%);
+      border-top: 1px solid rgba(0,212,200,0.1);
+      border-bottom: 1px solid rgba(0,212,200,0.1);
+    }
+    .spotlight-inner { max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 4rem; align-items: center; }
+    .spotlight-visual {
+      background: #0d0d35; border: 1px solid rgba(0,212,200,0.15);
+      border-radius: 16px; padding: 1.5rem; box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    }
+    .family-card { background: #10103e; border-radius: 10px; padding: 1rem; margin-bottom: 10px; display: flex; align-items: center; gap: 12px; border: 1px solid rgba(0,212,200,0.1); }
+    .family-avatar { width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 800; }
+    .family-info { flex: 1; }
+    .family-name { font-size: 0.82rem; font-weight: 700; color: #fff; }
+    .family-role { font-size: 0.68rem; color: #6b7ab8; }
+    .family-status { font-size: 0.72rem; font-weight: 700; padding: 3px 10px; border-radius: 12px; }
+    .fam-pending { background: rgba(245,166,35,0.12); color: #f5a623; border: 1px solid rgba(245,166,35,0.2); }
+    .fam-approved { background: rgba(16,185,129,0.12); color: #10b981; border: 1px solid rgba(16,185,129,0.2); }
+    .fam-arrow { text-align: center; font-size: 1.2rem; color: #00d4c8; margin: 4px 0; }
+
+    /* ── HOW IT WORKS ── */
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; position: relative; }
+    .steps::before {
+      content: ''; position: absolute; top: 32px; left: calc(16.6% + 1rem); right: calc(16.6% + 1rem);
+      height: 1px; background: linear-gradient(90deg, #00d4c8, rgba(0,212,200,0.1), #00d4c8);
+    }
+    .step { text-align: center; position: relative; }
+    .step-num {
+      width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 1.2rem;
+      background: linear-gradient(135deg, rgba(0,212,200,0.15), rgba(0,212,200,0.05));
+      border: 2px solid rgba(0,212,200,0.3);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.3rem; font-weight: 900; color: #00d4c8;
+      position: relative; z-index: 1;
+    }
+    .step h3 { font-size: 0.92rem; font-weight: 700; color: #fff; margin-bottom: 6px; }
+    .step p { font-size: 0.8rem; color: #6b7ab8; line-height: 1.6; }
+
+    /* ── RBI BANNER ── */
+    .rbi-banner {
+      margin: 0 2rem; border-radius: 16px; padding: 1.8rem 2rem;
+      background: linear-gradient(135deg, rgba(245,166,35,0.08), rgba(245,166,35,0.03));
+      border: 1px solid rgba(245,166,35,0.2);
+      display: flex; align-items: center; gap: 2rem; flex-wrap: wrap;
+    }
+    .rbi-icon { width: 54px; height: 54px; border-radius: 12px; background: rgba(245,166,35,0.12); border: 1px solid rgba(245,166,35,0.2); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .rbi-text h3 { font-size: 1rem; font-weight: 700; color: #f5a623; margin-bottom: 4px; }
+    .rbi-text p { font-size: 0.84rem; color: #6b7ab8; }
+    .rbi-periods { display: flex; gap: 1rem; flex-wrap: wrap; margin-left: auto; }
+    .rbi-period { text-align: center; }
+    .rbi-period-val { font-size: 1.2rem; font-weight: 800; color: #f5a623; }
+    .rbi-period-lbl { font-size: 0.68rem; color: #6b7ab8; margin-top: 2px; }
+
+    /* ── CTA SECTION ── */
+    .cta-section {
+      padding: 5rem 2rem; text-align: center;
+      background: linear-gradient(145deg, #06061e, #0a0a35);
+    }
+    .cta-cards { display: flex; justify-content: center; gap: 1.2rem; flex-wrap: wrap; margin-top: 2.5rem; }
+    .cta-card {
+      background: #0d0d35; border: 1px solid rgba(0,212,200,0.15); border-radius: 14px;
+      padding: 2rem 2.5rem; text-align: center; min-width: 220px;
+      transition: all .2s;
+    }
+    .cta-card:hover { border-color: rgba(0,212,200,0.3); transform: translateY(-3px); }
+    .cta-card h3 { font-size: 0.88rem; font-weight: 700; color: #fff; margin: 0.8rem 0 4px; }
+    .cta-card p { font-size: 0.75rem; color: #6b7ab8; margin-bottom: 1rem; }
+    .cta-card-icon { width: 48px; height: 48px; border-radius: 12px; margin: 0 auto; display: flex; align-items: center; justify-content: center; }
+
+    /* ── FOOTER ── */
+    .footer { padding: 1.5rem 2rem; border-top: 1px solid rgba(0,212,200,0.08); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+    .footer-logo { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; font-weight: 700; color: #fff; }
+    .footer p { font-size: 0.75rem; color: #3a4a6a; }
+
+    @media (max-width: 768px) {
+      .hero h1 { font-size: 2.6rem; letter-spacing: -1px; }
+      .features-grid { grid-template-columns: 1fr; }
+      .steps { grid-template-columns: 1fr; }
+      .steps::before { display: none; }
+      .spotlight-inner { grid-template-columns: 1fr; }
+      .home-nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── NAVBAR ── -->
+<nav class="home-nav">
+  <div class="home-nav-logo">
+    <div class="home-nav-logo-icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#06061e" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="12" r="3"/></svg>
+    </div>
+    FraudLens
+  </div>
+  <div class="home-nav-links">
+    <a href="#features">Features</a>
+    <a href="#how-it-works">How it works</a>
+    <a href="#family-guardian">Family Guardian</a>
+    <a href="#rbi">RBI Compliance</a>
+  </div>
+  <div class="home-nav-cta">
+    <a href="/login" class="btn btn-teal" style="padding:8px 20px;font-size:0.84rem">Sign In →</a>
+  </div>
+</nav>
+
+<!-- ── HERO ── -->
+<section class="hero">
+  <div class="hero-grid"></div>
+  <div class="hero-glow"></div>
+  <div class="hero-content fade-in">
+    <div class="hero-badge"><span></span> Live · AI-Powered BFSI Platform</div>
+    <h1>Detect fraud <em>faster</em><br>with <span class="orange">AI</span> governance</h1>
+    <p>FraudLens brings model outputs, transaction signals, family approval workflows, and RBI-compliant cooling periods together — helping junior analysts make better decisions, faster.</p>
+    <div class="hero-ctas">
+      <a href="/login" class="btn-hero-primary">Get Started Free</a>
+      <a href="#features" class="btn-hero-outline">Explore Features</a>
+    </div>
+    <div class="hero-stats">
+      <div class="hero-stat">
+        <div class="hero-stat-val" style="color:#00d4c8">15+</div>
+        <div class="hero-stat-lbl">Fraud Patterns</div>
+      </div>
+      <div class="hero-stat-divider"></div>
+      <div class="hero-stat">
+        <div class="hero-stat-val" style="color:#f5a623">4</div>
+        <div class="hero-stat-lbl">User Roles</div>
+      </div>
+      <div class="hero-stat-divider"></div>
+      <div class="hero-stat">
+        <div class="hero-stat-val" style="color:#10b981">RBI</div>
+        <div class="hero-stat-lbl">Compliant</div>
+      </div>
+      <div class="hero-stat-divider"></div>
+      <div class="hero-stat">
+        <div class="hero-stat-val" style="color:#fff">AI</div>
+        <div class="hero-stat-lbl">Llama 3.3 70B</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── FEATURES ── -->
+<section class="section" id="features">
+  <div class="section-inner">
+    <div class="section-label">Platform Capabilities</div>
+    <h2 class="section-title">Everything analysts need in one place</h2>
+    <p class="section-sub">From raw transaction signals to plain-language AI explanations — governed, auditable, and built for BFSI compliance.</p>
+
+    <div class="features-grid">
+      <div class="feature-card">
+        <div class="feature-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00d4c8" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        </div>
+        <h3>Real-time Risk Scoring</h3>
+        <p>SHAP feature importances and animated risk gauges give analysts instant visual context on what drove each fraud score.</p>
+        <span class="feature-tag">SHAP Analysis</span>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00d4c8" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <h3>Groq AI Explanations</h3>
+        <p>Llama 3.3 70B generates structured, plain-language explanations — Why flagged, What's suspicious, What to verify, Historical context.</p>
+        <span class="feature-tag">Llama 3.3 70B</span>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00d4c8" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </div>
+        <h3>Family Guardian</h3>
+        <p>Large transfers (£5,000+) automatically require approval from a designated family member before analyst review — preventing elder financial abuse.</p>
+        <span class="feature-tag">Elder Fraud Prevention</span>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon" style="background:rgba(245,166,35,0.1);border-color:rgba(245,166,35,0.2)">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f5a623" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </div>
+        <h3>RBI Cooling Periods</h3>
+        <p>Mandated hold periods applied automatically per transfer type — 15 min for card payments up to 4 hours for cryptocurrency transfers.</p>
+        <span class="feature-tag" style="background:rgba(245,166,35,0.08);color:#f5a623;border-color:rgba(245,166,35,0.15)">RBI Compliant</span>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00d4c8" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+        </div>
+        <h3>Analyst Dashboard</h3>
+        <p>Filterable transaction queue with risk bars, pattern badges, and status tracking. Senior analysts can escalate decisions for second review.</p>
+        <span class="feature-tag">Role-based Access</span>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00d4c8" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </div>
+        <h3>Customer Self-Service</h3>
+        <p>Customers can submit transfers, track cooling periods, and see real-time review status — reducing support calls and improving trust.</p>
+        <span class="feature-tag">Customer Portal</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── FAMILY GUARDIAN SPOTLIGHT ── -->
+<section class="spotlight" id="family-guardian">
+  <div class="spotlight-inner">
+    <div>
+      <div class="section-label" style="text-align:left">Family Guardian System</div>
+      <h2 style="font-size:1.9rem;font-weight:900;letter-spacing:-0.6px;color:#fff;margin-bottom:1rem;line-height:1.2">Son approves father's large transfers — automatically</h2>
+      <p style="color:#6b7ab8;line-height:1.7;margin-bottom:1.5rem">When a senior customer (Jamie, Father) initiates a transfer above £5,000, it requires explicit approval from their family guardian (Sam, Son) before entering the fraud analyst queue. This prevents elder financial abuse and authorised push payment scams.</p>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;align-items:center;gap:10px;font-size:0.84rem;color:#a0aec8">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00d4c8" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          Triggers on transfers of £5,000 or more
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;font-size:0.84rem;color:#a0aec8">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00d4c8" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          Guardian receives a one-tap Approve / Reject prompt
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;font-size:0.84rem;color:#a0aec8">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00d4c8" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          Rejected transfers are cancelled instantly — no analyst action needed
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;font-size:0.84rem;color:#a0aec8">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f5a623" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          Cooling period applies simultaneously — dual protection
+        </div>
+      </div>
+    </div>
+    <div class="spotlight-visual">
+      <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.8px;color:#6b7ab8;margin-bottom:14px;font-weight:700">Live Example — Family Approval Queue</div>
+      <div class="family-card">
+        <div class="family-avatar" style="background:linear-gradient(135deg,#00d4c8,#0099b0);color:#06061e">J</div>
+        <div class="family-info">
+          <div class="family-name">Jamie Clarke</div>
+          <div class="family-role">Father · Account ****4821</div>
+        </div>
+        <span class="family-status fam-pending">Initiated £8,500</span>
+      </div>
+      <div class="fam-arrow">↓ Requires Guardian Approval</div>
+      <div class="family-card" style="border-color:rgba(245,166,35,0.2)">
+        <div class="family-avatar" style="background:linear-gradient(135deg,#f5a623,#d4891a);color:#06061e">S</div>
+        <div class="family-info">
+          <div class="family-name">Sam Patel</div>
+          <div class="family-role">Son · Guardian · Account ****9037</div>
+        </div>
+        <span class="family-status fam-pending">⏳ Pending Review</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
+        <button style="padding:10px;border-radius:8px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);color:#6ee7b7;font-weight:700;font-size:0.82rem;cursor:pointer">✓ Approve</button>
+        <button style="padding:10px;border-radius:8px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#fca5a5;font-weight:700;font-size:0.82rem;cursor:pointer">✕ Reject</button>
+      </div>
+      <div style="margin-top:12px;padding:10px;background:rgba(0,212,200,0.05);border-radius:8px;border:1px solid rgba(0,212,200,0.1)">
+        <div style="font-size:0.72rem;color:#6b7ab8">⏱ RBI Cooling Period</div>
+        <div style="font-size:0.85rem;color:#00d4c8;font-weight:700;margin-top:2px">28 min remaining (Bank Transfer)</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── HOW IT WORKS ── -->
+<section class="section" id="how-it-works" style="background:linear-gradient(180deg,#06061e,#08082a)">
+  <div class="section-inner">
+    <div class="section-label">Workflow</div>
+    <h2 class="section-title">From transfer to decision in minutes</h2>
+    <p class="section-sub">A governed, auditable pipeline from customer submission to analyst decision.</p>
+
+    <div class="steps">
+      <div class="step">
+        <div class="step-num">1</div>
+        <h3>Customer Submits Transfer</h3>
+        <p>Customer enters recipient, amount, and type. RBI cooling period starts immediately. Large amounts trigger Family Guardian approval.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <h3>AI Scoring + Family Review</h3>
+        <p>Fraud model scores the transaction with SHAP explanations. Family guardian reviews and approves/rejects large transfers concurrently.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <h3>Analyst Reviews + Decides</h3>
+        <p>Analyst reads the Groq AI explanation, checks SHAP bars, and marks the transaction as Legitimate, Suspicious, or Escalates to Senior.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── RBI COMPLIANCE BANNER ── -->
+<section class="section" id="rbi" style="padding:2rem">
+  <div class="rbi-banner">
+    <div class="rbi-icon">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f5a623" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+    </div>
+    <div class="rbi-text">
+      <h3>RBI-Compliant Cooling Periods</h3>
+      <p>Automatic hold times per transfer type — aligned with RBI's fraud prevention and digital payment security guidelines.</p>
+    </div>
+    <div class="rbi-periods">
+      <div class="rbi-period"><div class="rbi-period-val">15m</div><div class="rbi-period-lbl">Card Payment</div></div>
+      <div class="rbi-period"><div class="rbi-period-val">30m</div><div class="rbi-period-lbl">Bank Transfer</div></div>
+      <div class="rbi-period"><div class="rbi-period-val">2hr</div><div class="rbi-period-lbl">Intl Wire</div></div>
+      <div class="rbi-period"><div class="rbi-period-val">4hr</div><div class="rbi-period-lbl">Crypto</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ── CTA ── -->
+<section class="cta-section">
+  <div class="section-label">Get Started</div>
+  <h2 class="section-title">Sign in as your role</h2>
+  <p class="section-sub">Each role has its own portal tailored to their workflow.</p>
+  <div class="cta-cards">
+    <div class="cta-card">
+      <div class="cta-card-icon" style="background:rgba(0,212,200,0.1);border:1px solid rgba(0,212,200,0.2)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00d4c8" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+      </div>
+      <h3>Fraud Analyst</h3>
+      <p>Review flagged transactions, generate AI explanations, record decisions</p>
+      <a href="/login" class="btn btn-teal" style="width:100%;margin-top:0.5rem;display:flex">analyst / fraud2024</a>
+    </div>
+    <div class="cta-card">
+      <div class="cta-card-icon" style="background:rgba(139,92,246,0.1);border:1px solid rgba(139,92,246,0.2)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <h3>Senior Analyst</h3>
+      <p>Escalated case review, full access to all transactions and decisions</p>
+      <a href="/login" class="btn btn-ghost" style="width:100%;margin-top:0.5rem;display:flex;border-color:rgba(139,92,246,0.3);color:#8b5cf6">senior / senior2024</a>
+    </div>
+    <div class="cta-card">
+      <div class="cta-card-icon" style="background:rgba(245,166,35,0.1);border:1px solid rgba(245,166,35,0.2)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f5a623" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      </div>
+      <h3>Customer (Father)</h3>
+      <p>Submit transfers, track cooling periods, see review status in real-time</p>
+      <a href="/login" class="btn btn-primary" style="width:100%;margin-top:0.5rem;display:flex">user1 / user2024</a>
+    </div>
+    <div class="cta-card">
+      <div class="cta-card-icon" style="background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.2)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      </div>
+      <h3>Customer (Son)</h3>
+      <p>Approve or reject father's large transfers, view your own account activity</p>
+      <a href="/login" class="btn btn-ghost" style="width:100%;margin-top:0.5rem;display:flex;border-color:rgba(16,185,129,0.3);color:#10b981">user2 / user2024</a>
+    </div>
+  </div>
+</section>
+
+<!-- ── FOOTER ── -->
+<footer class="footer">
+  <div class="footer-logo">
+    <div style="width:24px;height:24px;border-radius:6px;background:linear-gradient(135deg,#00d4c8,#0099b0);display:flex;align-items:center;justify-content:center">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#06061e" stroke-width="3"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+    </div>
+    FraudLens
+  </div>
+  <p>BFSI Fraud Analysis Platform · Powered by Groq Llama 3.3 · NeurIPS BAF + PaySim patterns</p>
+</footer>
+
+</body>
+</html>

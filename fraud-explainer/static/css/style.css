@@ -486,3 +486,31 @@ tbody tr:last-child td { border-bottom: none; }
   .stats-grid { grid-template-columns: 1fr 1fr; }
   .modal-form-grid { grid-template-columns: 1fr; }
 }
+
+/* ── NAV TABS ── */
+.nav-tab-bar {
+  display: flex; align-items: center; gap: 2px;
+  padding: 0 1.5rem;
+  background: #08082a;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.nav-tab {
+  display: flex; align-items: center; gap: 7px;
+  padding: 0 16px; height: 44px; white-space: nowrap;
+  font-size: 0.82rem; font-weight: 600; color: var(--text-muted);
+  background: none; border: none; cursor: pointer;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+  transition: color .15s, border-color .15s;
+}
+.nav-tab:hover { color: var(--text); }
+.nav-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tab-count {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 20px; padding: 1px 6px; border-radius: 10px;
+  font-size: 0.68rem; font-weight: 800;
+  background: rgba(255,255,255,0.07); color: var(--text-muted);
+}
+.tab-count-red    { background: var(--red-bg);    color: var(--red); }
+.tab-count-accent { background: var(--accent-glow); color: var(--accent); }
+.tab-count-orange { background: var(--orange-glow); color: var(--orange); }
