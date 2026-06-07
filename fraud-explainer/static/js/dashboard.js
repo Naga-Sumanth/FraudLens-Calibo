@@ -185,3 +185,40 @@
     }
   });
 })();
+
+// Poll server for live stats and update counts
+(async function pollStats(){
+  async function fetchStats(){
+    try{
+      const res = await fetch('/api/stats');
+      if (!res.ok) return null;
+      return await res.json();
+    }catch(e){ return null; }
+  }
+
+  function applyStats(s){
+    if (!s) return;
+    const map = [
+      ['cntTotal','total'], ['cntHigh','high'], ['cntPending','pending'], ['cntCustomer','customer'],
+      ['tabTotal','total'], ['tabHigh','high'], ['tabPending','pending'], ['tabCustomer','customer'],
+    ];
+    map.forEach(([id, key]) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = s[key];
+    });
+    // update stat cards
+    const statTotal = document.querySelector('.stat-value.blue'); if (statTotal) statTotal.textContent = s.total;
+    const statHigh  = document.querySelector('.stat-value.red');  if (statHigh)  statHigh.textContent  = s.high;
+    const statPending = document.querySelector('.stats-grid .stat-value[style]');
+    // best-effort update for pending/medium by position
+    const statVals = document.querySelectorAll('.stats-grid .stat-value');
+    if (statVals && statVals.length >= 4){
+      statVals[2].textContent = s.medium;
+      statVals[3].textContent = s.pending;
+    }
+  }
+
+  // initial fetch
+  const init = await fetchStats(); applyStats(init);
+  setInterval(async ()=>{ const s = await fetchStats(); applyStats(s); }, 5000);
+})();

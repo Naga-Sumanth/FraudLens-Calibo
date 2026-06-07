@@ -2,6 +2,7 @@ import os
 import uuid
 from datetime import datetime, timedelta
 from typing import Optional
+import sys
 
 from fastapi import FastAPI, Request, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
@@ -10,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 from itsdangerous import URLSafeSerializer, BadSignature
 from openai import OpenAI
 
+sys.path.insert(0, os.path.dirname(__file__))
 from data import TRANSACTIONS, get_transaction, _txn_index, USER_ACCOUNTS
 from knowledge_base import FRAUD_DOCUMENTS
 from rag import FraudRAG
@@ -57,8 +59,9 @@ if GROK_API_KEY:
     grok_client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=GROK_API_KEY)
 
 app = FastAPI()
-app.mount("/static", StaticFiles(directory="static"), name="static")
-templates = Jinja2Templates(directory="templates")
+_PKG_DIR = os.path.dirname(__file__)
+app.mount("/static", StaticFiles(directory=os.path.join(_PKG_DIR, "static")), name="static")
+templates = Jinja2Templates(directory=os.path.join(_PKG_DIR, "templates"))
 
 # ── RAG Engine — initialised once at startup ───────────────────────────────
 rag_engine = FraudRAG(FRAUD_DOCUMENTS)
@@ -202,8 +205,15 @@ async def home(request: Request):
     return templates.TemplateResponse(request, "home.html", {})
 
 
-@app.get("/dashboard", response_class=HTMLResponse)
-async def dashboard(request: Request):
+@app.get("/dashboard")
+async def dashboard_redirect(request: Request):
+    """Redirect base dashboard to the default filtered view (/dashboard/all)."""
+    return RedirectResponse("/dashboard/all", status_code=302)
+
+
+@app.get("/dashboard/{tab}", response_class=HTMLResponse)
+async def dashboard_tab(request: Request, tab: str):
+    """Render dashboard filtered by tab. Tabs: all, high, pending, customer, decided"""
     session = get_session(request)
     if not session:
         return RedirectResponse("/login", status_code=302)
@@ -217,15 +227,49 @@ async def dashboard(request: Request):
         "pending":  sum(1 for t in TRANSACTIONS if t["decision"] == "pending"),
         "customer": sum(1 for t in TRANSACTIONS if t.get("submitted_by_user")),
     }
+
+    def matches_tab(t, tab):
+        rl = risk_level(t["risk_score"])
+        if tab == 'all':
+            return True
+        if tab == 'high':
+            return rl == 'high'
+        if tab == 'pending':
+            return t.get('decision') == 'pending'
+        if tab == 'customer':
+            return bool(t.get('submitted_by_user'))
+        if tab == 'decided':
+            return t.get('decision') != 'pending'
+        return True
+
     txns_with_level = [
         {**t, "risk_level": risk_level(t["risk_score"])}
         for t in TRANSACTIONS
+        if matches_tab(t, tab)
     ]
+
     return templates.TemplateResponse(request, "dashboard.html", {
         "session":      session,
         "transactions": txns_with_level,
         "stats":        stats,
+        "active_tab":   tab,
     })
+
+
+@app.get("/api/stats")
+async def api_stats(request: Request):
+    """Return simple dashboard counts for live updates."""
+    session = get_session(request)
+    if not session:
+        raise HTTPException(status_code=401)
+    stats = {
+        "total":    len(TRANSACTIONS),
+        "high":     sum(1 for t in TRANSACTIONS if t["risk_score"] >= 0.75),
+        "medium":   sum(1 for t in TRANSACTIONS if 0.45 <= t["risk_score"] < 0.75),
+        "pending":  sum(1 for t in TRANSACTIONS if t["decision"] == "pending"),
+        "customer": sum(1 for t in TRANSACTIONS if t.get("submitted_by_user")),
+    }
+    return JSONResponse(stats)
 
 
 @app.get("/user", response_class=HTMLResponse)
