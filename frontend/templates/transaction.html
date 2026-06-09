@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FraudLens — {{ txn.id }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/style.css?v=2">
+  <style>
+    /* Heat Map glow on metadata values */
+    .meta-value.heat-high   { color: var(--red);   text-shadow: 0 0 8px rgba(239,68,68,0.4); }
+    .meta-value.heat-medium { color: var(--amber);  text-shadow: 0 0 8px rgba(245,158,11,0.3); }
+    .meta-value.heat-low    { color: var(--green);  text-shadow: 0 0 6px rgba(16,185,129,0.3); }
+    .meta-value.heat-neutral { color: var(--text); }
+
+    /* Confidence Badge */
+    .confidence-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 20px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+    .confidence-high   { background: rgba(16,185,129,0.12); color: #10b981; border: 1px solid rgba(16,185,129,0.3); }
+    .confidence-medium { background: rgba(245,158,11,0.12); color: #f59e0b; border: 1px solid rgba(245,158,11,0.3); }
+    .confidence-low    { background: rgba(239,68,68,0.12);  color: #ef4444;  border: 1px solid rgba(239,68,68,0.3); }
+    .confidence-desc { font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; text-align: center; }
+
+    /* Copilot */
+    .copilot-card { margin-bottom: 1.25rem; }
+    .copilot-step { display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .copilot-step:last-child { border-bottom: none; }
+    .copilot-num { width: 32px; height: 32px; border-radius: 50%; background: rgba(0,212,200,0.1); border: 1px solid rgba(0,212,200,0.25); display: flex; align-items: center; justify-content: center; font-size: 0.78rem; font-weight: 800; color: var(--accent); flex-shrink: 0; }
+    .copilot-step.checked .copilot-num { background: var(--accent); color: #06061e; border-color: var(--accent); }
+    .copilot-body { flex: 1; }
+    .copilot-title { font-size: 0.85rem; font-weight: 700; color: var(--text); margin-bottom: 3px; cursor: pointer; }
+    .copilot-title:hover { color: var(--accent); }
+    .copilot-desc { font-size: 0.78rem; color: var(--text-muted); line-height: 1.6; }
+    .copilot-signal { display: inline-block; margin-top: 5px; padding: 2px 8px; border-radius: 12px; font-size: 0.65rem; font-weight: 700; background: rgba(0,212,200,0.08); color: var(--accent); border: 1px solid rgba(0,212,200,0.15); }
+    .copilot-progress { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+    .copilot-progress-bar { flex: 1; height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden; }
+    .copilot-progress-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.3s; }
+    .copilot-progress-text { font-size: 0.72rem; color: var(--text-muted); font-weight: 600; }
+
+    /* Impact Calculator */
+    .impact-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .impact-item { text-align: center; padding: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+    .impact-value { font-size: 1.4rem; font-weight: 800; line-height: 1; }
+    .impact-label { font-size: 0.68rem; color: var(--text-muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .impact-net { margin-top: 10px; padding: 10px; background: rgba(0,212,200,0.05); border: 1px solid rgba(0,212,200,0.15); border-radius: 8px; text-align: center; }
+    .impact-net-val { font-size: 1.1rem; font-weight: 800; color: var(--accent); }
+    .impact-net-label { font-size: 0.68rem; color: var(--text-muted); margin-top: 2px; }
+
+    /* Rationale Modal */
+    .rationale-form { display: none; margin-top: 12px; }
+    .rationale-form.active { display: block; }
+    .rationale-field { margin-bottom: 10px; }
+    .rationale-field label { display: block; font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+    .rationale-field textarea { width: 100%; padding: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--border-light); border-radius: 6px; color: var(--text); font-size: 0.85rem; font-family: inherit; resize: vertical; min-height: 60px; }
+    .rationale-field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-logo">
+        <div class="topbar-logo-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#06061e" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="12" r="3"/></svg>
+        </div>
+        FraudLens
+      </div>
+      <div class="topbar-divider"></div>
+      <div class="topbar-section">Transaction Analysis</div>
+    </div>
+    <div class="topbar-right">
+      <div class="user-pill">
+        <div class="user-avatar">{{ session.name[0] }}</div>
+        {{ session.name }}
+      </div>
+      <form method="POST" action="/logout" style="display:inline">
+        <button class="btn btn-ghost" style="padding:5px 12px;font-size:.78rem">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="main-content">
+
+    <!-- Hidden data for JS -->
+    <span id="txn-id-data" data-id="{{ txn.id }}" style="display:none"></span>
+    <span id="gauge-score" data-score="{{ txn.risk_score }}" style="display:none"></span>
+    <script id="fi-data" type="application/json">{{ txn.feature_importances | tojson }}</script>
+
+    <!-- Header -->
+    <div class="detail-header fade-in">
+      <a href="/dashboard" class="back-btn">← Back to Dashboard</a>
+      <div>
+        <div class="detail-title">
+          {{ txn.cardholder }}
+          &nbsp;
+          <span class="badge
+            {% if txn.risk_level == 'high' %}badge-high
+            {% elif txn.risk_level == 'medium' %}badge-medium
+            {% else %}badge-low{% endif %}">
+            {{ (txn.risk_score * 100)|int }}% Risk
+          </span>
+          <span class="badge badge-gray">{{ txn.pattern }}</span>
+          <!-- Feature #04: Model Confidence Indicator -->
+          <span class="confidence-badge confidence-{{ confidence.level }}">
+            {% if confidence.level == 'high' %}🟢{% elif confidence.level == 'medium' %}🟡{% else %}🔴{% endif %}
+            {{ confidence.label }}
+          </span>
+        </div>
+        <div class="detail-sub">{{ txn.id }} · {{ txn.timestamp }} · {{ confidence.desc }}</div>
+      </div>
+    </div>
+
+    <!-- Row 1: Metadata + Risk Gauge -->
+    <div class="detail-grid fade-in">
+
+      <!-- Transaction Metadata with Heat Map (#02) -->
+      <div class="card">
+        <div class="card-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          Transaction Details
+          <span style="font-size:.65rem;font-weight:400;color:var(--text-muted);text-transform:none;letter-spacing:0;margin-left:8px">🔥 Fields colored by SHAP contribution</span>
+        </div>
+        <div class="meta-grid">
+          <div class="meta-item">
+            <div class="meta-label">Amount</div>
+            <div class="meta-value" data-signal="amount">${{ "%.2f"|format(txn.amount) }}</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">Merchant</div>
+            <div class="meta-value">{{ txn.merchant }}</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">Merchant Type</div>
+            <div class="meta-value">{{ txn.merchant_type.replace('_', ' ').title() }}</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">Time of Day</div>
+            <div class="meta-value" data-signal="time_of_day">{{ "%02d"|format(txn.time_of_day) }}:00 hrs</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">Account Age</div>
+            <div class="meta-value" data-signal="account_age_days">{{ txn.account_age_days }} days</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">Device Age</div>
+            <div class="meta-value" data-signal="device_age_days">{{ txn.device_age_days }} days</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">Credit Score</div>
+            <div class="meta-value" data-signal="credit_score">{{ txn.credit_score }}</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">Transactions (1 hr)</div>
+            <div class="meta-value" data-signal="num_transactions_1h">{{ txn.num_transactions_1h }}</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">Distance from Home</div>
+            <div class="meta-value" data-signal="distance_from_home_km">{{ txn.distance_from_home_km }} km</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">New Beneficiary</div>
+            <div class="meta-value" data-signal="is_new_beneficiary">{% if txn.is_new_beneficiary %}<span style="color:var(--red)">Yes ⚠</span>{% else %}<span style="color:var(--green)">No</span>{% endif %}</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">Country Risk</div>
+            <div class="meta-value" data-signal="country_risk_score">{{ "%.2f"|format(txn.country_risk_score) }} / 1.00</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">Cardholder</div>
+            <div class="meta-value">{{ txn.cardholder }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Risk Score Gauge + Confidence -->
+      <div class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center">
+        <div class="card-title" style="align-self:flex-start">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 0 1 10 10"/><circle cx="12" cy="12" r="3"/></svg>
+          Model Risk Score
+        </div>
+
+        <div class="gauge-wrap">
+          <svg class="gauge-svg" viewBox="0 0 200 110">
+            <path d="M 20 100 A 80 80 0 0 1 180 100"
+              fill="none" stroke="#1e2a3a" stroke-width="14" stroke-linecap="round"/>
+            <path id="gauge-fill"
+              d="M 20 100 A 80 80 0 0 1 180 100"
+              fill="none" stroke="#ef4444" stroke-width="14" stroke-linecap="round"
+              stroke-dasharray="{{ (3.14159 * 80)|int }}"
+              stroke-dashoffset="{{ (3.14159 * 80)|int }}"/>
+            <text x="100" y="85" text-anchor="middle" fill="#e2e8f0" font-family="Inter,sans-serif">
+              <tspan id="gauge-pct-label" font-size="30" font-weight="800" dy="0">0%</tspan>
+            </text>
+            <text x="100" y="105" text-anchor="middle" fill="#64748b" font-size="11" font-family="Inter,sans-serif">Fraud Probability</text>
+          </svg>
+
+          <div class="gauge-legend">
+            <span><span class="dot" style="background:var(--green)"></span> 0–44% Low</span>
+            <span><span class="dot" style="background:var(--amber)"></span> 45–74% Med</span>
+            <span><span class="dot" style="background:var(--red)"></span> 75%+ High</span>
+          </div>
+        </div>
+
+        <!-- Comparable Cases inline -->
+        <div style="width:100%;margin-top:1.2rem;border-top:1px solid var(--border);padding-top:1rem">
+          <div class="card-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            Comparable Cases
+          </div>
+          <div class="cases-grid" style="margin-bottom:.8rem">
+            <div class="cases-stat">
+              <div class="cases-num" style="color:var(--accent)">{{ txn.similar_cases }}</div>
+              <div class="cases-label">Similar past cases</div>
+            </div>
+            <div class="cases-stat">
+              <div class="cases-num
+                {% if txn.comparable_fraud_rate >= 0.6 %}
+                  " style="color:var(--red)">
+                {% elif txn.comparable_fraud_rate >= 0.35 %}
+                  " style="color:var(--amber)">
+                {% else %}
+                  " style="color:var(--green)">
+                {% endif %}
+                {{ (txn.comparable_fraud_rate * 100)|int }}%
+              </div>
+              <div class="cases-label">Confirmed fraud rate</div>
+            </div>
+          </div>
+          <div class="fraud-rate-bar" id="fraud-rate-bar" data-rate="{{ txn.comparable_fraud_rate }}">
+            <div class="fraud-rate-label">
+              <span>Fraud rate among similar patterns</span>
+              <span>{{ (txn.comparable_fraud_rate * 100)|int }}%</span>
+            </div>
+            <div class="fraud-rate-track">
+              <div class="fraud-rate-fill" id="fraud-rate-fill" style="width:0%;height:100%;border-radius:6px"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 2: Feature Importances -->
+    <div class="card fade-in" style="margin-bottom:1.25rem">
+      <div class="card-title">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+        Feature Importances
+        <span style="font-size:.7rem;font-weight:400;color:var(--text-muted);text-transform:none;letter-spacing:0">SHAP values — what drove the model's score</span>
+      </div>
+      <div class="fi-legend">
+        <span><span class="fi-legend-dot" style="background:linear-gradient(90deg,#ef4444,#f87171)"></span> Raises fraud probability</span>
+        <span><span class="fi-legend-dot" style="background:linear-gradient(90deg,#10b981,#34d399)"></span> Lowers fraud probability</span>
+      </div>
+      <div id="fi-bars" class="fi-list"></div>
+    </div>
+
+    <!-- Row 3: Investigation Copilot (#12) + Fraud Impact Calculator (#39) -->
+    <div class="detail-grid-3 fade-in" style="margin-bottom:1.25rem">
+
+      <!-- Investigation Copilot -->
+      <div class="card copilot-card" style="grid-column: span 2">
+        <div class="card-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          Investigation Copilot
+          <div class="sidebar-divider"></div>
+          <div class="sidebar-section-label">Investigation</div>
+          <a href="/encyclopedia" class="sidebar-link">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <span>Pattern Encyclopedia</span>
+          </a>
+
+          {% if session.role in ['admin', 'senior'] %}
+          <div class="sidebar-divider"></div>
+          <div class="sidebar-section-label">Administration</div>
+          <a href="/admin/kb" class="sidebar-link">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+            <span>Manage Knowledge Base</span>
+          </a>
+          {% endif %}
+          <span style="font-size:.7rem;font-weight:400;color:var(--text-muted);text-transform:none;letter-spacing:0">Step-by-step guide for "{{ txn.pattern }}" pattern</span>
+        </div>
+        {% for step in copilot_steps %}
+        <div class="copilot-step" data-step="{{ step.step }}">
+          <div class="copilot-num" onclick="toggleCopilotStep(this)">{{ step.step }}</div>
+          <div class="copilot-body">
+            <div class="copilot-title" onclick="toggleCopilotStep(this.parentElement.previousElementSibling)">{{ step.title }}</div>
+            <div class="copilot-desc">{{ step.description }}</div>
+            {% if step.signal %}
+            <span class="copilot-signal">Signal: {{ step.signal }}</span>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+        <div class="copilot-progress">
+          <div class="copilot-progress-bar"><div class="copilot-progress-fill" id="copilotProgressFill" style="width:0%"></div></div>
+          <span class="copilot-progress-text" id="copilotProgressText">0 / {{ copilot_steps|length }} completed</span>
+        </div>
+      </div>
+
+      <!-- Fraud Impact Calculator -->
+      <div class="card">
+        <div class="card-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          Fraud Impact
+        </div>
+        <div class="impact-grid">
+          <div class="impact-item">
+            <div class="impact-value" style="color:var(--red)">£{{ "%.0f"|format(impact.potential_loss) }}</div>
+            <div class="impact-label">Potential Loss</div>
+          </div>
+          <div class="impact-item">
+            <div class="impact-value" style="color:var(--amber)">£{{ "%.0f"|format(impact.expected_loss) }}</div>
+            <div class="impact-label">Expected Loss ({{ impact.fraud_rate_pct }}%)</div>
+          </div>
+          <div class="impact-item">
+            <div class="impact-value" style="color:var(--text-muted)">£{{ impact.false_positive_cost }}</div>
+            <div class="impact-label">Investigation Cost</div>
+          </div>
+          <div class="impact-item">
+            <div class="impact-value" style="color:var(--accent)">{{ impact.fraud_rate_pct }}%</div>
+            <div class="impact-label">Pattern Fraud Rate</div>
+          </div>
+        </div>
+        <div class="impact-net">
+          <div class="impact-net-val">£{{ "%.0f"|format(impact.net_save) }}</div>
+          <div class="impact-net-label">Net value of catching this fraud</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 4: AI Explanation -->
+    <div class="card fade-in" style="margin-bottom:1.25rem">
+      <div class="card-title">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        AI Explanation
+        <span style="font-size:.7rem;font-weight:400;color:var(--text-muted);text-transform:none;letter-spacing:0">Powered by Groq (Llama 3.3 70B) — plain language for junior analysts</span>
+      </div>
+
+      <div class="explain-btn-row">
+        <button class="btn btn-primary" id="explainBtn">✦ Generate AI Explanation (RAG)</button>
+        <span class="explain-status" id="explainStatus">Retrieves relevant case studies from the knowledge base, then asks Groq to explain.</span>
+      </div>
+      <div id="explainArea"></div>
+      <div id="ragSources"></div>
+    </div>
+
+    <!-- Row 5: Analyst Decision with Rationale (#06) -->
+    <div class="card fade-in">
+      <div class="decision-heading">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        Analyst Decision
+      </div>
+      <div id="decisionPanel">
+        {% if txn.decision != 'pending' %}
+          <div class="decision-confirmed {{ txn.decision }}">
+            <div>
+              {% if txn.decision == 'legitimate' %}
+                <div style="font-weight:700">✓ Marked as Legitimate</div>
+              {% elif txn.decision == 'suspicious' %}
+                <div style="font-weight:700">⚑ Flagged as Suspicious</div>
+              {% else %}
+                <div style="font-weight:700">↑ Escalated to Senior</div>
+              {% endif %}
+              <div class="decision-meta">Recorded by {{ txn.decided_by }} at {{ txn.decided_at }}</div>
+            </div>
+          </div>
+          {% if txn.rationale %}
+          <div style="margin-top:10px;padding:12px;background:rgba(0,212,200,0.03);border:1px solid var(--border);border-radius:8px">
+            <div style="font-size:.72rem;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">Decision Rationale</div>
+            {% if txn.rationale.key_signals %}<div style="font-size:.82rem;color:var(--text-dim);margin-bottom:4px"><strong>Key Signals:</strong> {{ txn.rationale.key_signals }}</div>{% endif %}
+            {% if txn.rationale.disagreement %}<div style="font-size:.82rem;color:var(--text-dim);margin-bottom:4px"><strong>AI Disagreement:</strong> {{ txn.rationale.disagreement }}</div>{% endif %}
+            {% if txn.rationale.additional_checks %}<div style="font-size:.82rem;color:var(--text-dim)"><strong>Additional Checks:</strong> {{ txn.rationale.additional_checks }}</div>{% endif %}
+          </div>
+          {% endif %}
+        {% else %}
+          <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:.9rem">
+            AI does not make the final call. Review the explanation and comparable cases above, then record your decision.
+          </p>
+          <div class="decision-btns">
+            <button class="btn btn-green decision-btn" data-decision="legitimate" data-label="✓ Legitimate">
+              ✓ Legitimate
+            </button>
+            <button class="btn btn-red decision-btn" data-decision="suspicious" data-label="⚑ Suspicious">
+              ⚑ Suspicious
+            </button>
+            <button class="btn btn-amber decision-btn" data-decision="escalate" data-label="↑ Escalate">
+              ↑ Escalate to Senior
+            </button>
+          </div>
+
+          <!-- Feature #06: Rationale Form (appears after clicking a decision) -->
+          <div class="rationale-form" id="rationaleForm">
+            <div style="font-size:.78rem;font-weight:700;color:var(--accent);margin-bottom:10px;text-transform:uppercase;letter-spacing:.5px">📝 Decision Rationale (recommended)</div>
+            <div class="rationale-field">
+              <label>Key Signals Observed</label>
+              <textarea id="rationaleSignals" placeholder="e.g., High velocity (11 txns/hr), new device, off-hours activity"></textarea>
+            </div>
+            <div class="rationale-field">
+              <label>Why I Disagreed with AI (optional)</label>
+              <textarea id="rationaleDisagreement" placeholder="e.g., Customer confirmed travel plans via callback"></textarea>
+            </div>
+            <div class="rationale-field">
+              <label>Additional Checks Performed</label>
+              <textarea id="rationaleChecks" placeholder="e.g., Called customer, verified device change, checked SIM swap records"></textarea>
+            </div>
+            <div style="display:flex;gap:10px;margin-top:10px">
+              <button class="btn btn-primary" id="confirmDecisionBtn">Confirm Decision</button>
+              <button class="btn btn-ghost" id="cancelDecisionBtn">Cancel</button>
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// Copilot step toggle
+const totalSteps = {{ copilot_steps|length }};
+let completedSteps = 0;
+function toggleCopilotStep(el) {
+  const stepDiv = el.closest('.copilot-step');
+  stepDiv.classList.toggle('checked');
+  completedSteps = document.querySelectorAll('.copilot-step.checked').length;
+  const pct = Math.round((completedSteps / totalSteps) * 100);
+  document.getElementById('copilotProgressFill').style.width = pct + '%';
+  document.getElementById('copilotProgressText').textContent = completedSteps + ' / ' + totalSteps + ' completed';
+}
+
+// Feature #02: Heat Map — color metadata fields by SHAP contribution
+document.addEventListener('DOMContentLoaded', function() {
+  const fiData = JSON.parse(document.getElementById('fi-data').textContent);
+  document.querySelectorAll('.meta-value[data-signal]').forEach(el => {
+    const signal = el.dataset.signal;
+    const val = fiData[signal];
+    if (val === undefined) return;
+    if (val >= 0.10) el.classList.add('heat-high');
+    else if (val >= 0.03) el.classList.add('heat-medium');
+    else if (val < -0.02) el.classList.add('heat-low');
+    else el.classList.add('heat-neutral');
+  });
+});
+
+// Feature #06: Decision with rationale
+let pendingDecision = null;
+document.querySelectorAll('.decision-btn').forEach(btn => {
+  btn.addEventListener('click', function() {
+    pendingDecision = this.dataset.decision;
+    document.querySelectorAll('.decision-btn').forEach(b => b.style.opacity = '0.4');
+    this.style.opacity = '1';
+    document.getElementById('rationaleForm').classList.add('active');
+  });
+});
+
+const cancelBtn = document.getElementById('cancelDecisionBtn');
+if (cancelBtn) cancelBtn.addEventListener('click', function() {
+  pendingDecision = null;
+  document.querySelectorAll('.decision-btn').forEach(b => b.style.opacity = '1');
+  document.getElementById('rationaleForm').classList.remove('active');
+});
+
+const confirmBtn = document.getElementById('confirmDecisionBtn');
+if (confirmBtn) confirmBtn.addEventListener('click', async function() {
+  if (!pendingDecision) return;
+  const txnId = document.getElementById('txn-id-data').dataset.id;
+  const body = {
+    decision: pendingDecision,
+    key_signals: document.getElementById('rationaleSignals').value,
+    disagreement: document.getElementById('rationaleDisagreement').value,
+    additional_checks: document.getElementById('rationaleChecks').value,
+  };
+  const res = await fetch('/api/transactions/' + txnId + '/decision', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body)
+  });
+  if (res.ok) location.reload();
+});
+</script>
+<script src="/static/js/transaction.js"></script>
+</body>
+</html>

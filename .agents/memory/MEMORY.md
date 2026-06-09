@@ -1,2 +1,0 @@
-- [Grok API setup](grok-setup.md) — xAI Grok uses OpenAI-compatible client; base URL is https://api.x.ai/v1, model is grok-3.
-- [Fraud Explainer architecture](fraud-explainer-arch.md) — standalone Python FastAPI app in fraud-explainer/, not part of pnpm workspace; session via itsdangerous cookie, no JWT.

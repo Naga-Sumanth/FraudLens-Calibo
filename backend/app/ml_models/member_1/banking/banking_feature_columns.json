@@ -1,0 +1,17 @@
+[
+    "step",
+    "amount",
+    "oldbalanceOrg",
+    "newbalanceOrig",
+    "oldbalanceDest",
+    "newbalanceDest",
+    "balance_difference",
+    "transaction_amount_ratio",
+    "large_transaction_flag",
+    "destination_balance_change",
+    "zero_balance_after_txn",
+    "type_CASH_OUT",
+    "type_DEBIT",
+    "type_PAYMENT",
+    "type_TRANSFER"
+]

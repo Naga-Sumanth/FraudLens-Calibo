@@ -1,0 +1,25 @@
+pattern_name,domain,description
+Insurance Claim Fraud,Insurance,Suspicious insurance claim behavior
+High Severity Claim Fraud,Insurance,High severity insurance claim
+Vehicle Theft Claim Fraud,Insurance,Fraudulent vehicle theft reporting
+Collision Claim Fraud,Insurance,Suspicious collision claim activity
+Inflated Claim Fraud,Insurance,Artificially inflated claim value
+Witness Manipulation Fraud,Insurance,Witness-based claim manipulation
+Rapid Purchase Attack,Ecommerce,Multiple purchases in short intervals
+Ecommerce Fraud,Ecommerce,General ecommerce fraud pattern
+Account Takeover,Ecommerce,Unauthorized account access
+Device Spoofing Fraud,Ecommerce,Masked device identity
+Suspicious IP Fraud,Ecommerce,Risky IP address activity
+Velocity Fraud,Ecommerce,High transaction velocity
+Large Transfer Fraud,Banking,Unusually large transfer activity
+Suspicious Banking Fraud,Banking,Suspicious banking transaction
+Account Draining Fraud,Banking,Rapid account balance depletion
+Money Mule Activity,Banking,Use of intermediary mule accounts
+Cash Out Fraud,Banking,Fast withdrawal after transfer
+Beneficiary Fraud,Banking,Suspicious beneficiary account usage
+Synthetic Identity Fraud,Bank Account Fraud,Synthetic identity creation
+Account Application Fraud,Bank Account Fraud,Fraudulent account application
+Identity Mismatch Fraud,Bank Account Fraud,Identity mismatch indicators
+High Credit Risk Fraud,Bank Account Fraud,High credit risk profile abuse
+Document Manipulation Fraud,Bank Account Fraud,Manipulated onboarding documents
+New Account Abuse,Bank Account Fraud,Abuse of newly created accounts

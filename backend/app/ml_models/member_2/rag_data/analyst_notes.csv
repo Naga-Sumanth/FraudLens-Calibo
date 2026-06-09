@@ -1,0 +1,25 @@
+pattern_name,analyst_note
+Insurance Claim Fraud,"Review claim history, previous claims and supporting evidence."
+High Severity Claim Fraud,Investigate severity escalation and unusual claim amount.
+Vehicle Theft Claim Fraud,Validate police report and vehicle recovery information.
+Collision Claim Fraud,Check accident consistency and damage reports.
+Inflated Claim Fraud,Compare claimed losses against market value.
+Witness Manipulation Fraud,Verify witness relationships and testimony consistency.
+Rapid Purchase Attack,Investigate rapid consecutive purchases from same account.
+Ecommerce Fraud,"Review device, IP and account behavior patterns."
+Account Takeover,Check login history and account ownership changes.
+Device Spoofing Fraud,Inspect device fingerprints and browser characteristics.
+Suspicious IP Fraud,Investigate geolocation and IP reputation indicators.
+Velocity Fraud,Review transaction velocity against normal customer behavior.
+Large Transfer Fraud,Review transaction amount compared with customer history.
+Suspicious Banking Fraud,Investigate transaction timing and destination accounts.
+Account Draining Fraud,Check whether funds were rapidly withdrawn after transfer.
+Money Mule Activity,Inspect linked accounts for mule network activity.
+Cash Out Fraud,Review cash-out patterns and beneficiary relationships.
+Beneficiary Fraud,Validate beneficiary account ownership and history.
+Synthetic Identity Fraud,Validate identity consistency across all application fields.
+Account Application Fraud,Review onboarding data and customer verification records.
+Identity Mismatch Fraud,"Check name, email and identity mismatches."
+High Credit Risk Fraud,Investigate credit risk anomalies and inconsistencies.
+Document Manipulation Fraud,Review uploaded documents for manipulation indicators.
+New Account Abuse,Monitor activity immediately after account creation.

@@ -1,0 +1,19 @@
+[
+    "purchase_value",
+    "age",
+    "account_age_hours",
+    "account_age",
+    "purchase_velocity",
+    "device_risk",
+    "ip_risk_score",
+    "quick_purchase_flag",
+    "browser_risk_score",
+    "source_risk_score",
+    "source_Direct",
+    "source_SEO",
+    "browser_FireFox",
+    "browser_IE",
+    "browser_Opera",
+    "browser_Safari",
+    "sex_M"
+]

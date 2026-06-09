@@ -1,0 +1,16 @@
+[
+    "income",
+    "customer_age", 
+    "name_email_similarity", 
+    "email_is_free", 
+    "phone_home_valid", 
+    "phone_mobile_valid",
+    "current_address_months_count", 
+    "identity_risk_score", 
+    "device_risk_score", 
+    "contact_validity_score", 
+    "device_os_macintosh", 
+    "device_os_other", 
+    "device_os_windows", 
+    "device_os_x11"
+]

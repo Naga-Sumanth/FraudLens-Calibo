@@ -1,0 +1,11 @@
+{
+    "model_name": "XGBoost",
+    "dataset": "PaySim",
+    "training_rows": 5090096,
+    "test_rows": 1272524,
+    "roc_auc": 0.9993534694274506,
+    "fraud_precision": 0.8417,
+    "fraud_recall": 0.997,
+    "false_positives": 308,
+    "false_negatives": 5
+}
