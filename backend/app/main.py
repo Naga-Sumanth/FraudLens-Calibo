@@ -12,7 +12,7 @@ from itsdangerous import URLSafeSerializer, BadSignature
 from openai import OpenAI
 
 sys.path.insert(0, os.path.dirname(__file__))
-from data.data import TRANSACTIONS, get_transaction, _txn_index, USER_ACCOUNTS
+from data.data import get_all_transactions, get_transaction, USER_ACCOUNTS, save_transaction, delete_transaction_record
 from data.knowledge_base import LIVE_DOCUMENTS, save_documents
 from services.rag import FraudRAG
 from data.copilot import get_copilot_steps
@@ -146,7 +146,8 @@ def compute_risk(d: dict) -> tuple:
     }
     pattern = pattern_map.get(top, "Anomalous Pattern")
 
-    similar             = [t for t in TRANSACTIONS if abs(t["risk_score"] - risk_score) < 0.18]
+    all_txns = get_all_transactions()
+    similar             = [t for t in all_txns if abs(t["risk_score"] - risk_score) < 0.18]
     fraud_in_similar    = [t for t in similar if t.get("decision") == "suspicious"]
     comparable_fraud_rate = round(len(fraud_in_similar) / max(len(similar), 1), 2)
     similar_cases       = max(len(similar) * 12, 40)
@@ -169,6 +170,33 @@ async def login_page(request: Request):
 async def login(request: Request,
                 username: str = Form(...),
                 password: str = Form(...)):
+    # Attempt Supabase Auth first
+    try:
+        from core.supabase_client import supabase
+        email = username if "@" in username else f"{username}@example.com"
+        res = supabase.auth.sign_in_with_password({"email": email, "password": password})
+        if res.user:
+            user_data = supabase.table("users").select("*").eq("id", res.user.id).execute()
+            if user_data.data:
+                role = user_data.data[0].get("role", "user")
+                name = user_data.data[0].get("full_name", username)
+            else:
+                role = "user"
+                name = username
+            
+            app_username = username.split('@')[0] if "@" in username else username
+            
+            session_id = str(uuid.uuid4())
+            sessions[session_id] = {"username": app_username, "role": role, "name": name, "supabase_token": res.session.access_token}
+            token = signer.dumps(session_id)
+            dest  = "/user" if role == "user" else "/dashboard"
+            resp  = RedirectResponse(dest, status_code=302)
+            resp.set_cookie("session_id", token, httponly=True, samesite="lax", max_age=86400)
+            return resp
+    except Exception as e:
+        print(f"Supabase auth fallback: {e}")
+
+    # Fallback to local users
     user = USERS.get(username)
     if not user or user["password"] != password:
         return templates.TemplateResponse(request, "login.html",
@@ -247,7 +275,7 @@ async def dashboard_tab(request: Request, tab: str):
 
     txns_with_level = [
         {**t, "risk_level": risk_level(t["risk_score"])}
-        for t in TRANSACTIONS
+        for t in all_txns
         if matches_tab(t, tab)
     ]
 
@@ -265,12 +293,13 @@ async def api_stats(request: Request):
     session = get_session(request)
     if not session:
         raise HTTPException(status_code=401)
+    all_txns = get_all_transactions()
     stats = {
-        "total":    len(TRANSACTIONS),
-        "high":     sum(1 for t in TRANSACTIONS if t["risk_score"] >= 0.75),
-        "medium":   sum(1 for t in TRANSACTIONS if 0.45 <= t["risk_score"] < 0.75),
-        "pending":  sum(1 for t in TRANSACTIONS if t["decision"] == "pending"),
-        "customer": sum(1 for t in TRANSACTIONS if t.get("submitted_by_user")),
+        "total":    len(all_txns),
+        "high":     sum(1 for t in all_txns if t["risk_score"] >= 0.75),
+        "medium":   sum(1 for t in all_txns if 0.45 <= t["risk_score"] < 0.75),
+        "pending":  sum(1 for t in all_txns if t["decision"] == "pending"),
+        "customer": sum(1 for t in all_txns if t.get("submitted_by_user")),
     }
     return JSONResponse(stats)
 
@@ -288,9 +317,10 @@ async def user_portal(request: Request):
     now      = datetime.now()
 
     # My transfers enriched with cooling info
+    all_txns = get_all_transactions()
     my_transfers = [
         enrich_transfer(t, now)
-        for t in TRANSACTIONS
+        for t in all_txns
         if t.get("submitted_by_user") == username
     ]
     pending_amount = sum(
@@ -301,7 +331,7 @@ async def user_portal(request: Request):
     # Transactions where THIS user is the family approver
     family_approvals = [
         enrich_transfer(t, now)
-        for t in TRANSACTIONS
+        for t in all_txns
         if t.get("family_approver") == username
         and t.get("family_approval_status") == "pending"
     ]
@@ -498,7 +528,8 @@ async def create_transaction(request: Request):
     }
     risk_score, fi, pattern, comp_fraud_rate, sim_cases = compute_risk(data)
 
-    seq       = len(TRANSACTIONS) + 1
+    all_txns = get_all_transactions()
+    seq       = len(all_txns) + 1
     txn_id    = f"TXN-SIM-{seq:03d}"
     now       = datetime.now()
     now       = now.replace(hour=time_of_day)
@@ -519,8 +550,7 @@ async def create_transaction(request: Request):
         "pattern": pattern, "feature_importances": fi,
         "created_by": session["username"],
     }
-    TRANSACTIONS.append(txn)
-    _txn_index[txn_id] = txn
+    save_transaction(txn)
     return JSONResponse({"id": txn_id, "risk_score": risk_score, "pattern": pattern})
 
 
@@ -551,8 +581,9 @@ async def user_transfer(request: Request):
     cooling_until = (now + timedelta(minutes=cooling_mins)).strftime("%Y-%m-%d %H:%M:%S")
 
     # Velocity: count recent transfers by this user in last hour
+    all_txns = get_all_transactions()
     recent_count = sum(
-        1 for t in TRANSACTIONS
+        1 for t in all_txns
         if t.get("submitted_by_user") == username
         and (now - datetime.strptime(t["timestamp"], "%Y-%m-%d %H:%M:%S")).total_seconds() < 3600
     )
@@ -571,7 +602,7 @@ async def user_transfer(request: Request):
     }
     risk_score, fi, pattern, comp_fraud_rate, sim_cases = compute_risk(data)
 
-    seq    = len(TRANSACTIONS) + 1
+    seq    = len(all_txns) + 1
     txn_id = f"TXN-USR-{seq:03d}"
     merchant_label = recipient + (f" — {reference}" if reference else "")
 
@@ -614,8 +645,7 @@ async def user_transfer(request: Request):
         "family_approved_by":       None,
         "family_approved_at":       None,
     }
-    TRANSACTIONS.append(txn)
-    _txn_index[txn_id] = txn
+    save_transaction(txn)
 
     return JSONResponse({
         "id":                     txn_id,
@@ -640,6 +670,7 @@ async def family_approve(txn_id: str, request: Request):
     txn["family_approval_status"] = "approved"
     txn["family_approved_by"]     = session["username"]
     txn["family_approved_at"]     = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    save_transaction(txn)
     return JSONResponse({"success": True})
 
 
@@ -657,6 +688,7 @@ async def family_reject(txn_id: str, request: Request):
     txn["family_approved_by"]     = session["username"]
     txn["family_approved_at"]     = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     txn["decision"]               = "rejected_family"
+    save_transaction(txn)
     return JSONResponse({"success": True})
 
 
@@ -681,6 +713,7 @@ async def record_decision(txn_id: str, request: Request):
         "disagreement":   body.get("disagreement", ""),
         "additional_checks": body.get("additional_checks", ""),
     }
+    save_transaction(txn)
     return JSONResponse({"success": True, "decision": decision, "decided_by": session["name"]})
 
 
@@ -691,11 +724,12 @@ async def pattern_feed(request: Request):
     if not session:
         raise HTTPException(status_code=401)
     from collections import Counter
-    patterns = Counter(t.get("pattern", "Unknown") for t in TRANSACTIONS)
+    all_txns = get_all_transactions()
+    patterns = Counter(t.get("pattern", "Unknown") for t in all_txns)
     pending_patterns = Counter(
-        t.get("pattern", "Unknown") for t in TRANSACTIONS if t["decision"] == "pending"
+        t.get("pattern", "Unknown") for t in all_txns if t["decision"] == "pending"
     )
-    high_risk_count = sum(1 for t in TRANSACTIONS if t["risk_score"] >= 0.75 and t["decision"] == "pending")
+    high_risk_count = sum(1 for t in all_txns if t["risk_score"] >= 0.75 and t["decision"] == "pending")
     feed = [
         {"pattern": p, "total": patterns[p], "pending": pending_patterns.get(p, 0)}
         for p in sorted(patterns, key=patterns.get, reverse=True)
@@ -783,9 +817,5 @@ async def delete_transaction(txn_id: str, request: Request):
     # Allow analysts and seniors to delete, or the creator of the txn
     if session["role"] not in ("analyst", "senior") and session["username"] != txn.get("created_by"):
         raise HTTPException(status_code=403)
-    try:
-        TRANSACTIONS.remove(txn)
-    except ValueError:
-        pass
-    _txn_index.pop(txn_id, None)
+    delete_transaction_record(txn_id)
     return JSONResponse({"success": True})

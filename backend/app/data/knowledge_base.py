@@ -633,25 +633,29 @@ FRAUD_DOCUMENTS = [
 
 import json
 import os
+import sys
 
-KB_FILE_PATH = os.path.join(os.path.dirname(__file__), "knowledge_base.json")
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+from core.supabase_client import supabase
 
 def load_documents():
-    if not os.path.exists(KB_FILE_PATH):
-        # Create it with the default documents
-        with open(KB_FILE_PATH, "w", encoding="utf-8") as f:
-            json.dump(FRAUD_DOCUMENTS, f, indent=2)
-        return FRAUD_DOCUMENTS
-    
     try:
-        with open(KB_FILE_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
+        response = supabase.table("fraud_documents").select("*").execute()
+        data = response.data
+        if not data:
+            for doc in FRAUD_DOCUMENTS:
+                supabase.table("fraud_documents").upsert(doc).execute()
+            return FRAUD_DOCUMENTS
+        return data
+    except Exception as e:
+        print(f"Error loading documents from Supabase: {e}")
         return FRAUD_DOCUMENTS
 
 def save_documents(docs):
-    with open(KB_FILE_PATH, "w", encoding="utf-8") as f:
-        json.dump(docs, f, indent=2)
+    try:
+        for doc in docs:
+            supabase.table("fraud_documents").upsert(doc).execute()
+    except Exception as e:
+        print(f"Error saving documents to Supabase: {e}")
 
-# This list will hold the live documents in memory
 LIVE_DOCUMENTS = load_documents()

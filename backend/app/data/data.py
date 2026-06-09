@@ -1,12 +1,18 @@
 from typing import Optional
+import sys
+import os
 
-TRANSACTIONS = [
-    # Transactions start empty.
+# Add parent directory to path to allow imports from core
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+from core.supabase_client import supabase
 
-]
-
-_txn_index = {t["id"]: t for t in TRANSACTIONS}
-
+def get_all_transactions() -> list[dict]:
+    try:
+        response = supabase.table("transactions").select("*").execute()
+        return response.data or []
+    except Exception as e:
+        print(f"Error loading transactions from Supabase: {e}")
+        return []
 
 USER_ACCOUNTS = {
     "user1": {
@@ -27,6 +33,21 @@ USER_ACCOUNTS = {
     },
 }
 
-
 def get_transaction(txn_id: str) -> Optional[dict]:
-    return _txn_index.get(txn_id)
+    try:
+        res = supabase.table("transactions").select("*").eq("id", txn_id).execute()
+        return res.data[0] if res.data else None
+    except Exception:
+        return None
+
+def save_transaction(txn: dict):
+    try:
+        supabase.table("transactions").upsert(txn).execute()
+    except Exception as e:
+        print(f"Error saving transaction: {e}")
+
+def delete_transaction_record(txn_id: str):
+    try:
+        supabase.table("transactions").delete().eq("id", txn_id).execute()
+    except Exception as e:
+        print(f"Error deleting transaction: {e}")
