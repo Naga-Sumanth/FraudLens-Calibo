@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from itsdangerous import URLSafeSerializer, BadSignature
 from openai import OpenAI
+from backend.app.services.model_loader import load_banking_model
 
 sys.path.insert(0, os.path.dirname(__file__))
 from data.data import get_all_transactions, get_transaction, USER_ACCOUNTS, save_transaction, delete_transaction_record
@@ -69,7 +70,8 @@ templates = Jinja2Templates(directory=os.path.join(ROOT_DIR, "frontend", "templa
 rag_engine = FraudRAG(LIVE_DOCUMENTS)
 rag_engine.fit(LIVE_DOCUMENTS)
 
-
+# Load Banking ML Model at Startup
+banking_model = load_banking_model()
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def get_session(request: Request) -> Optional[dict]:
