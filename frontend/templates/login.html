@@ -6,7 +6,7 @@
   <title>FraudLens — Sign In</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/style.css?v=1">
+  <link rel="stylesheet" href="/static/css/style.css?v=4">
 </head>
 <body>
 <div class="auth-page">
@@ -18,7 +18,7 @@
 
       <div class="auth-hero-logo">
         <div class="auth-hero-logo-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#06061e" stroke-width="2.5">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
             <circle cx="12" cy="12" r="3"/>
           </svg>
@@ -32,7 +32,7 @@
       <div class="auth-features">
         <div class="auth-feat">
           <div class="auth-feat-icon">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00d4c8" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E4A76" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
           </div>
           <div class="auth-feat-text">
             <strong>Real-time Risk Scoring</strong>
@@ -41,7 +41,7 @@
         </div>
         <div class="auth-feat">
           <div class="auth-feat-icon">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00d4c8" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E4A76" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           </div>
           <div class="auth-feat-text">
             <strong>Groq AI Explanations</strong>
@@ -50,7 +50,7 @@
         </div>
         <div class="auth-feat">
           <div class="auth-feat-icon">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00d4c8" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E4A76" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </div>
           <div class="auth-feat-text">
             <strong>Role-based Analyst Workflow</strong>
@@ -74,6 +74,7 @@
   <!-- Right form panel -->
   <div class="auth-panel">
     <div class="auth-card fade-in">
+      <a href="/" class="auth-back-link" aria-label="Back to home">← Back to home</a>
       <div class="auth-card-header">
         <div class="auth-card-title">Sign in to FraudLens</div>
         <div class="auth-card-sub">Enter your analyst or customer credentials</div>
@@ -92,8 +93,8 @@
           <label for="password">Password</label>
           <input type="password" id="password" name="password" required autocomplete="current-password" placeholder="••••••••">
         </div>
-        <button type="submit" class="btn btn-primary btn-full" id="loginBtn" style="padding:13px;font-size:0.92rem;margin-top:0.5rem">
-          Sign In →
+        <button type="submit" class="btn btn-primary btn-full" id="loginBtn" style="padding:13px;font-size:0.92rem;margin-top:0.5rem" aria-live="polite">
+          <span id="loginBtnText">Sign In →</span>
         </button>
       </form>
 
@@ -124,11 +125,14 @@
 
 </div>
 
+<script src="/static/js/ui.js"></script>
 <script>
   document.getElementById('loginForm').addEventListener('submit', function() {
     const btn = document.getElementById('loginBtn');
+    const btnText = document.getElementById('loginBtnText');
     btn.disabled = true;
-    btn.textContent = 'Signing in…';
+    if (btnText) btnText.innerHTML = '<span class="spinner"></span> Signing in…';
+    FraudLensUI.showLoading('Signing in…');
   });
 </script>
 </body>

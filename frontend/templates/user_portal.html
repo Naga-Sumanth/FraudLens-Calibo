@@ -6,12 +6,12 @@
   <title>FraudLens Bank — My Account</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/style.css?v=1">
+  <link rel="stylesheet" href="/static/css/style.css?v=5">
   <style>
     /* ── USER PORTAL ── */
     .up-hero {
-      background: linear-gradient(135deg, #0d0d35 0%, #10103e 60%, #0d1535 100%);
-      border: 1px solid var(--border-light); border-radius: 16px;
+      background: linear-gradient(135deg, var(--bg-card) 0%, var(--primary-light) 100%);
+      border: 1px solid var(--border); border-radius: var(--radius);
       padding: 2rem; margin-bottom: 1.5rem;
       display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap;
     }
@@ -125,6 +125,12 @@
 
   <main class="main-content">
 
+    <nav class="portal-nav fade-in" aria-label="Customer portal navigation">
+      <a href="/user" class="active">My Account</a>
+      <a href="/">About FraudLens</a>
+      <a href="/login">Switch Account</a>
+    </nav>
+
     <!-- ── FAMILY APPROVALS (shown only when there are pending) ── -->
     {% if family_approvals %}
     <div class="family-approval-card fade-in">
@@ -166,6 +172,65 @@
       {% endfor %}
     </div>
     {% endif %}
+
+    <div class="portal-sections fade-in">
+      <div class="card portal-card">
+        <div class="card-title">Customer Information</div>
+        <div class="meta-grid" style="margin-top:8px">
+          <div class="meta-row"><div class="meta-label">Name</div><div class="meta-value">{{ account.name }}</div></div>
+          <div class="meta-row"><div class="meta-label">Account</div><div class="meta-value">{{ account.account_number }}</div></div>
+          <div class="meta-row"><div class="meta-label">Credit Score</div><div class="meta-value">{{ account.credit_score }}</div></div>
+          <div class="meta-row"><div class="meta-label">Member Since</div><div class="meta-value">{{ account.account_age_days }} days</div></div>
+        </div>
+      </div>
+      <div class="card portal-card">
+        <div class="card-title">Account Status</div>
+        <div style="margin-top:10px">
+          <span class="status-badge status-legitimate">● Active</span>
+          {% if pending_amount > 0 %}
+          <span class="status-badge status-pending" style="margin-left:6px">⏳ £{{ "%.2f"|format(pending_amount) }} pending</span>
+          {% endif %}
+        </div>
+        <p style="font-size:0.78rem;color:var(--text-muted);margin-top:10px">Real-time account health and compliance status.</p>
+      </div>
+      <div class="card portal-card">
+        <div class="card-title">Fraud Alerts</div>
+        <div id="fraudAlertsPanel" class="kb-evidence-placeholder" style="padding:1rem;margin-top:8px;font-size:0.78rem">
+          No active fraud alerts. Alerts will appear when suspicious activity is detected.
+        </div>
+      </div>
+      <div class="card portal-card">
+        <div class="card-title">Notifications</div>
+        <ul class="activity-list" id="notificationsPanel" style="margin-top:8px">
+          <li class="activity-item"><span class="activity-dot" style="background:var(--primary)"></span><div><div class="activity-text">Welcome to FraudLens Bank</div><div class="activity-meta">Account notifications appear here</div></div></li>
+        </ul>
+      </div>
+    </div>
+
+    {% set pending_txns = my_transfers|selectattr('decision','equalto','pending')|list %}
+    <div class="dashboard-grid-2 fade-in" style="margin-bottom:1.25rem">
+      <div class="card portal-card">
+        <div class="card-title">Case Status Tracking</div>
+        {% if pending_txns %}
+        <ul class="progress-steps" style="margin-top:10px">
+          {% for t in pending_txns[:3] %}
+          <li class="progress-step active"><span class="progress-step-dot"></span>{{ t.id }} — Under review ({{ t.merchant }})</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="ui-empty" style="padding:1rem 0"><div class="ui-empty-text">No open cases. All transfers processed.</div></div>
+        {% endif %}
+      </div>
+      <div class="card portal-card">
+        <div class="card-title">Investigation Progress</div>
+        <ul class="progress-steps" style="margin-top:10px">
+          <li class="progress-step done"><span class="progress-step-dot"></span>Transfer submitted</li>
+          <li class="progress-step {% if pending_txns %}active{% endif %}"><span class="progress-step-dot"></span>RBI cooling period</li>
+          <li class="progress-step"><span class="progress-step-dot"></span>Fraud screening</li>
+          <li class="progress-step"><span class="progress-step-dot"></span>Analyst decision</li>
+        </ul>
+      </div>
+    </div>
 
     <!-- ── BALANCE HERO ── -->
     <div class="up-hero fade-in">
@@ -255,9 +320,10 @@
         {% endfor %}
       </div>
       {% else %}
-      <div class="empty-state">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="opacity:.3"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-        <p>No transfers yet. Click <strong>Send Money</strong> to get started.</p>
+      <div class="ui-empty">
+        <div class="ui-empty-icon" aria-hidden="true">💸</div>
+        <div class="ui-empty-title">No transfers yet</div>
+        <div class="ui-empty-text">Click <strong>Send Money</strong> to initiate your first transfer.</div>
       </div>
       {% endif %}
     </div>
@@ -331,6 +397,8 @@
     </div>
   </div>
 
+  <script src="/static/js/ui.js"></script>
+  <script src="/static/js/platform.js"></script>
   <script src="/static/js/user_portal.js"></script>
 </body>
 </html>

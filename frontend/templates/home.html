@@ -461,14 +461,14 @@
 
 <nav class="navbar">
   <div class="nav-container">
-    <a href="#" class="logo">FraudLens <span>| BFSI Intelligence</span></a>
+    <a href="/" class="logo">FraudLens <span>| BFSI Intelligence</span></a>
     <div class="nav-links">
       <a href="#features">Platform</a>
       <a href="#guardian">Guardian</a>
       <a href="#rbi">Compliance</a>
-      <a href="#demo">Resources</a>
-      <button class="btn-outline-nav" id="themeToggle">Dark Mode</button>
-      <a href="#" class="btn-primary">Get Started →</a>
+      <a href="/encyclopedia">Encyclopedia</a>
+      <a href="/login" class="btn-outline-nav" style="text-decoration:none;display:inline-flex;align-items:center">Sign In</a>
+      <a href="/login" class="btn-primary">Get Started →</a>
     </div>
   </div>
 </nav>
@@ -483,7 +483,7 @@
           <h1>Detect fraud faster with enterprise AI governance</h1>
           <p style="font-size: 1.1rem; color: var(--gray-600); margin-bottom: 1.5rem;">FraudLens combines Llama 3.3 reasoning, SHAP explainability, family guardian workflows, and RBI-compliant cooling periods — empowering analysts to stop fraud in real-time.</p>
           <div style="display: flex; gap: 1rem;">
-            <a href="#" class="btn-primary">Launch Demo →</a>
+            <a href="/login" class="btn-primary">Launch Demo →</a>
             <a href="#features" class="btn-secondary">Explore Features</a>
           </div>
           <div class="hero-stats">
@@ -633,9 +633,9 @@
       <h2>Access your role-based dashboard</h2>
       <p class="section-subtitle">Tailored experiences for fraud analysts, guardians, and customers</p>
       <div style="display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; margin-top: 1rem;">
-        <div class="card" style="min-width: 180px;"><div style="font-weight: 700;">Fraud Analyst</div><div style="font-size: 0.7rem; color: var(--gray-600);">Real-time queue & AI insights</div><a href="#" class="btn-primary" style="margin-top: 1rem; display: inline-block; padding: 0.4rem 1rem; font-size: 0.8rem;">Analyst Login →</a></div>
-        <div class="card" style="min-width: 180px;"><div style="font-weight: 700;">Family Guardian</div><div style="font-size: 0.7rem; color: var(--gray-600);">Approve/review large transfers</div><a href="#" class="btn-primary" style="margin-top: 1rem; display: inline-block; padding: 0.4rem 1rem; font-size: 0.8rem;">Guardian Portal →</a></div>
-        <div class="card" style="min-width: 180px;"><div style="font-weight: 700;">Customer</div><div style="font-size: 0.7rem; color: var(--gray-600);">Track cooling & approvals</div><a href="#" class="btn-primary" style="margin-top: 1rem; display: inline-block; padding: 0.4rem 1rem; font-size: 0.8rem;">Customer Login →</a></div>
+        <div class="card" style="min-width: 180px;"><div style="font-weight: 700;">Fraud Analyst</div><div style="font-size: 0.7rem; color: var(--gray-600);">Real-time queue & AI insights</div><a href="/login" class="btn-primary" style="margin-top: 1rem; display: inline-block; padding: 0.4rem 1rem; font-size: 0.8rem;">Analyst Login →</a></div>
+        <div class="card" style="min-width: 180px;"><div style="font-weight: 700;">Family Guardian</div><div style="font-size: 0.7rem; color: var(--gray-600);">Approve/review large transfers</div><a href="/login" class="btn-primary" style="margin-top: 1rem; display: inline-block; padding: 0.4rem 1rem; font-size: 0.8rem;">Guardian Portal →</a></div>
+        <div class="card" style="min-width: 180px;"><div style="font-weight: 700;">Customer</div><div style="font-size: 0.7rem; color: var(--gray-600);">Track cooling & approvals</div><a href="/login" class="btn-primary" style="margin-top: 1rem; display: inline-block; padding: 0.4rem 1rem; font-size: 0.8rem;">Customer Login →</a></div>
       </div>
     </div>
   </section>
@@ -676,44 +676,9 @@
   });
   showSlide(0);
 
-  // Dark mode toggle (professional theme adaptation)
-  const themeToggle = document.getElementById('themeToggle');
-  let isDark = false;
-  themeToggle.addEventListener('click', () => {
-    isDark = !isDark;
-    if (isDark) {
-      document.body.style.background = '#121826';
-      document.body.style.color = '#E5E9F0';
-      document.querySelectorAll('.card, .guardian-panel, .rbi-banner').forEach(el => {
-        el.style.background = '#1E293B';
-        el.style.borderColor = '#334155';
-      });
-      document.querySelectorAll('.section-light, .section-gray, .hero').forEach(el => {
-        el.style.background = '#121826';
-      });
-      document.querySelector('.navbar').style.background = 'rgba(18,24,38,0.96)';
-      document.querySelector('.navbar').style.borderBottomColor = '#334155';
-      themeToggle.textContent = 'Light Mode';
-    } else {
-      document.body.style.background = '#F5F7FC';
-      document.body.style.color = '#1A2C3E';
-      document.querySelectorAll('.card, .guardian-panel, .rbi-banner').forEach(el => {
-        el.style.background = '#FFFFFF';
-        el.style.borderColor = '#E9ECEF';
-      });
-      document.querySelectorAll('.section-light, .section-gray, .hero').forEach(el => {
-        el.style.background = '';
-      });
-      document.querySelector('.navbar').style.background = 'rgba(255,255,255,0.96)';
-      document.querySelector('.navbar').style.borderBottomColor = '#E9ECEF';
-      themeToggle.textContent = 'Dark Mode';
-    }
-  });
-
   // Simulate approval action
   const approveBtn = document.getElementById('simApprove');
-  const rejectBtn = docu
-  ment.getElementById('simReject');
+  const rejectBtn = document.getElementById('simReject');
   const statusSpan = document.getElementById('approvalStatus');
   if (approveBtn) {
     approveBtn.addEventListener('click', () => statusSpan.innerHTML = '✓ Approved by guardian. Transfer released for final analyst review.');

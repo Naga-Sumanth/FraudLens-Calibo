@@ -251,12 +251,13 @@ async def dashboard_tab(request: Request, tab: str):
     if session["role"] == "user":
         return RedirectResponse("/user", status_code=302)
 
+    all_txns = get_all_transactions()
     stats = {
-        "total":    len(TRANSACTIONS),
-        "high":     sum(1 for t in TRANSACTIONS if t["risk_score"] >= 0.75),
-        "medium":   sum(1 for t in TRANSACTIONS if 0.45 <= t["risk_score"] < 0.75),
-        "pending":  sum(1 for t in TRANSACTIONS if t["decision"] == "pending"),
-        "customer": sum(1 for t in TRANSACTIONS if t.get("submitted_by_user")),
+        "total":    len(all_txns),
+        "high":     sum(1 for t in all_txns if t["risk_score"] >= 0.75),
+        "medium":   sum(1 for t in all_txns if 0.45 <= t["risk_score"] < 0.75),
+        "pending":  sum(1 for t in all_txns if t["decision"] == "pending"),
+        "customer": sum(1 for t in all_txns if t.get("submitted_by_user")),
     }
 
     def matches_tab(t, tab):

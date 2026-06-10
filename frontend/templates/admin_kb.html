@@ -6,7 +6,7 @@
   <title>FraudLens — KB Admin</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/style.css?v=3">
+  <link rel="stylesheet" href="/static/css/style.css?v=5">
   <style>
     .admin-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
     .admin-title { font-size: 1.5rem; font-weight: 800; color: var(--text); }
@@ -61,20 +61,66 @@
       </a>
       {% endif %}
     </nav>
+    <div class="sidebar-footer">
+      <form method="POST" action="/logout">
+        <button class="btn btn-ghost" style="width:100%;padding:5px 10px;font-size:0.75rem">Sign out</button>
+      </form>
+    </div>
   </aside>
 
   <!-- MAIN AREA -->
   <div class="main-area">
     <header class="page-topbar">
-      <div class="page-topbar-left"><div class="topbar-breadcrumb">Dynamic RAG Engine Admin</div></div>
+      <div class="page-topbar-left"><div class="topbar-breadcrumb">Knowledge Base Administration</div></div>
+      <div class="page-topbar-right">
+        <a href="/encyclopedia" class="btn btn-ghost" style="font-size:0.78rem;padding:6px 14px">View Encyclopedia</a>
+        <a href="/dashboard/all" class="btn btn-ghost" style="font-size:0.78rem;padding:6px 14px">← Dashboard</a>
+      </div>
     </header>
 
     <main class="page-content">
+      {% set count_case = documents|selectattr('category','equalto','Case Study')|list|length %}
+      {% set count_pattern = documents|selectattr('category','equalto','Pattern Guide')|list|length %}
+      {% set count_reg = documents|selectattr('category','equalto','Regulatory')|list|length %}
+      {% set count_playbook = documents|selectattr('category','equalto','Investigation Playbook')|list|length %}
+
+      <div class="admin-stats-grid fade-in">
+        <div class="metric-card"><div class="metric-card-label">Total Documents</div><div class="metric-card-value" style="color:var(--primary)">{{ documents|length }}</div></div>
+        <div class="metric-card"><div class="metric-card-label">Fraud Cases</div><div class="metric-card-value">{{ count_case }}</div></div>
+        <div class="metric-card"><div class="metric-card-label">Pattern Guides</div><div class="metric-card-value">{{ count_pattern }}</div></div>
+        <div class="metric-card"><div class="metric-card-label">Playbooks</div><div class="metric-card-value">{{ count_playbook }}</div></div>
+      </div>
+
+      <div class="dashboard-grid-2 fade-in" style="margin-bottom:1.25rem">
+        <div class="card">
+          <div class="card-title">Document Upload</div>
+          <div class="upload-placeholder" style="margin-top:10px">
+            <strong>Drag &amp; drop or browse</strong>
+            Bulk upload via Supabase storage — integration pending.<br>
+            <button type="button" class="btn btn-primary" style="margin-top:12px" onclick="openModal()">+ Add Document Manually</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Document Categories</div>
+          <ul class="activity-list" style="margin-top:10px">
+            <li class="activity-item"><span class="activity-dot" style="background:var(--purple)"></span><div><div class="activity-text">Case Study <strong>{{ count_case }}</strong></div></div></li>
+            <li class="activity-item"><span class="activity-dot" style="background:var(--primary)"></span><div><div class="activity-text">Pattern Guide <strong>{{ count_pattern }}</strong></div></div></li>
+            <li class="activity-item"><span class="activity-dot" style="background:var(--red)"></span><div><div class="activity-text">Regulatory <strong>{{ count_reg }}</strong></div></div></li>
+            <li class="activity-item"><span class="activity-dot" style="background:var(--amber)"></span><div><div class="activity-text">Investigation Playbook <strong>{{ count_playbook }}</strong></div></div></li>
+          </ul>
+        </div>
+      </div>
+
       <div class="admin-header">
-        <div class="admin-title">Knowledge Base Documents</div>
+        <div>
+          <div class="admin-title">Knowledge Base Documents</div>
+          <p style="font-size:0.82rem;color:var(--text-muted);margin-top:4px">Manage RAG documents used for AI explanations and the pattern encyclopedia.</p>
+        </div>
         <button class="btn btn-primary" onclick="openModal()">+ Add New Document</button>
       </div>
 
+      <div class="table-card">
+      <div class="table-wrap">
       <table class="admin-table">
         <thead>
           <tr>
@@ -108,6 +154,27 @@
           {% endfor %}
         </tbody>
       </table>
+      {% if not documents %}
+      <div class="ui-empty">
+        <div class="ui-empty-icon" aria-hidden="true">📄</div>
+        <div class="ui-empty-title">No documents yet</div>
+        <div class="ui-empty-text">Add your first knowledge-base document to power RAG explanations.</div>
+      </div>
+      {% endif %}
+      </div>
+      </div>
+
+      <section class="platform-section collapsed fade-in" style="margin-top:1.25rem">
+        <button type="button" class="platform-section-toggle" aria-expanded="false">Recent Updates &amp; Knowledge Statistics <span class="platform-chevron">▼</span></button>
+        <div class="platform-section-body">
+          <div class="monitor-grid">
+            <div class="monitor-widget"><div class="monitor-widget-label">Documents Published</div><div class="monitor-widget-value">{{ documents|length }}</div><div class="monitor-widget-status"><span class="monitor-dot ok"></span> Live in RAG index</div></div>
+            <div class="monitor-widget"><div class="monitor-widget-label">Pending Review</div><div class="monitor-widget-value">—</div><div class="monitor-widget-status"><span class="monitor-dot off"></span> Awaiting workflow</div></div>
+            <div class="monitor-widget"><div class="monitor-widget-label">Supabase Sync</div><div class="monitor-widget-value">—</div><div class="monitor-widget-status"><span class="monitor-dot warn"></span> Integration pending</div></div>
+          </div>
+          <p style="font-size:0.78rem;color:var(--text-muted);margin-top:12px">Recent document edits and embedding refresh logs will display here.</p>
+        </div>
+      </section>
     </main>
   </div>
 </div>
@@ -160,6 +227,8 @@
   </div>
 </div>
 
+<script src="/static/js/ui.js"></script>
+<script src="/static/js/platform.js"></script>
 <script>
   function openModal(doc = null) {
     document.getElementById('docModal').style.display = 'flex';
@@ -202,8 +271,13 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     });
-    if (res.ok) window.location.reload();
-    else alert('Error saving document');
+    if (res.ok) {
+      if (window.FraudLensUI) FraudLensUI.showToast('Document saved successfully', 'success');
+      setTimeout(() => window.location.reload(), 600);
+    } else {
+      if (window.FraudLensUI) FraudLensUI.showToast('Error saving document', 'error');
+      else alert('Error saving document');
+    }
   });
 
   async function deleteDoc(id) {

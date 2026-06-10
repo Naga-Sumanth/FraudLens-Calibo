@@ -1,6 +1,6 @@
 (() => {
   const rows = Array.from(document.querySelectorAll('tbody tr[data-risk]'));
-  let activeTab = 'all';
+  let activeTab = document.body.dataset.activeTab || 'all';
 
   // ── SORTING (timestamp) ──────────────────────────────────────────────────
   const sortSelect = document.getElementById('sortOrder');
@@ -86,7 +86,8 @@
       } catch(e){}
       filterRows();
     } catch (err) {
-      alert(err.message || 'Delete failed');
+      if (window.FraudLensUI) FraudLensUI.showToast(err.message || 'Delete failed', 'error');
+      else alert(err.message || 'Delete failed');
       btn.disabled = false; btn.textContent = 'Delete';
     }
   };
@@ -160,6 +161,9 @@
   search?.addEventListener('input', filterRows);
   riskFilter?.addEventListener('change', filterRows);
   statusFilter?.addEventListener('change', filterRows);
+
+  window.filterRows = filterRows;
+  window._currentFilter = activeTab;
 
   // Animate risk bars on load
   document.querySelectorAll('.risk-mini-fill').forEach(el => {

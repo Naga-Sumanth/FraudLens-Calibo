@@ -6,9 +6,9 @@
   <title>FraudLens — Dashboard</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/style.css?v=1">
+  <link rel="stylesheet" href="/static/css/style.css?v=5">
 </head>
-<body>
+<body data-active-tab="{{ active_tab }}">
 <div class="page-layout">
 
   <!-- ══ SIDEBAR ══ -->
@@ -23,12 +23,12 @@
     <nav class="sidebar-nav">
       <div class="sidebar-section-label">Analytics</div>
 
-      <a href="/dashboard/all" class="sidebar-link {{ 'active' if active_tab == 'all' else '' }}" data-filter-link="all">
+      <a href="/dashboard/all" class="sidebar-link {{ 'active' if active_tab == 'all' else '' }}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
         <span>Overview</span>
       </a>
 
-      <a href="/dashboard/all" class="sidebar-link {{ 'active' if active_tab == 'all' else '' }}" data-filter-link="all">
+      <a href="/dashboard/all" class="sidebar-link">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
         <span>All Transactions</span>
         <span id="cntTotal" class="sidebar-count cnt-accent">{{ stats.total }}</span>
@@ -73,12 +73,12 @@
       </a>
       {% endif %}
 
-      <a href="#" class="sidebar-link" onclick="return false">
+      <a href="/encyclopedia" class="sidebar-link">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
         <span>Model Insights</span>
       </a>
 
-      <a href="#" class="sidebar-link" onclick="return false">
+      <a href="/dashboard/decided" class="sidebar-link {{ 'active' if active_tab == 'decided' else '' }}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
         <span>Reports</span>
       </a>
@@ -87,12 +87,12 @@
 
       <div class="sidebar-section-label">System</div>
 
-      <a href="#" class="sidebar-link" onclick="return false">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>
-        <span>Settings</span>
+      <a href="/" class="sidebar-link">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <span>Home</span>
       </a>
 
-      <a href="#" class="sidebar-link" onclick="return false">
+      <a href="/encyclopedia" class="sidebar-link">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         <span>Help &amp; Support</span>
       </a>
@@ -175,33 +175,125 @@
         <span id="feedContent" style="color:var(--text-dim)">Loading pattern intelligence…</span>
       </div>
 
-      <!-- Stats -->
-      <div class="stats-grid fade-in" style="margin-bottom:1.2rem">
-        <div class="stat-card">
-          <div class="stat-label">Total Flagged</div>
-          <div class="stat-value blue">{{ stats.total }}</div>
-          <div class="stat-sub">transactions under review</div>
+      {% set low_count = stats.total - stats.high - stats.medium %}
+      {% if low_count < 0 %}{% set low_count = 0 %}{% endif %}
+      {% set risk_total = stats.total if stats.total > 0 else 1 %}
+      {% set escalated_count = transactions|selectattr('decision','equalto','escalate')|list|length %}
+      {% set queue_txns = transactions|selectattr('decision','equalto','pending')|list %}
+      {% set decided_txns = transactions|rejectattr('decision','equalto','pending')|list %}
+
+      <!-- A. Fraud Monitoring -->
+      <section class="platform-section fade-in" id="sec-monitoring">
+        <button type="button" class="platform-section-toggle" aria-expanded="true">A. Fraud Monitoring <span class="platform-chevron" aria-hidden="true">▼</span></button>
+        <div class="platform-section-body">
+          <div class="stats-grid-5">
+            <div class="metric-card"><div class="metric-card-label">Total Cases</div><div class="metric-card-value" style="color:var(--primary)">{{ stats.total }}</div><div class="metric-card-sub">Flagged transactions</div></div>
+            <div class="metric-card"><div class="metric-card-label">High Risk</div><div class="metric-card-value" style="color:var(--red)">{{ stats.high }}</div><div class="metric-card-sub">Score ≥ 75%</div></div>
+            <div class="metric-card"><div class="metric-card-label">Pending Reviews</div><div class="metric-card-value" style="color:var(--purple)">{{ stats.pending }}</div><div class="metric-card-sub">Awaiting decision</div></div>
+            <div class="metric-card"><div class="metric-card-label">Escalated Cases</div><div class="metric-card-value" style="color:var(--amber)">{{ escalated_count }}</div><div class="metric-card-sub">Senior review queue</div></div>
+            <div class="metric-card"><div class="metric-card-label">Customer Cases</div><div class="metric-card-value" style="color:var(--orange)">{{ stats.customer }}</div><div class="metric-card-sub">User-initiated</div></div>
+          </div>
         </div>
-        <div class="stat-card">
-          <div class="stat-label">High Risk</div>
-          <div class="stat-value red">{{ stats.high }}</div>
-          <div class="stat-sub">score ≥ 75%</div>
+      </section>
+
+      <!-- B. Risk Distribution -->
+      <section class="platform-section fade-in" id="sec-risk">
+        <button type="button" class="platform-section-toggle" aria-expanded="true">B. Risk Distribution <span class="platform-chevron" aria-hidden="true">▼</span></button>
+        <div class="platform-section-body">
+          <div class="risk-dist-bar" role="img" aria-label="Risk distribution: high, medium, low">
+            <div class="risk-dist-seg" style="width:{{ (stats.high / risk_total * 100)|int }}%;background:var(--red)"></div>
+            <div class="risk-dist-seg" style="width:{{ (stats.medium / risk_total * 100)|int }}%;background:var(--amber)"></div>
+            <div class="risk-dist-seg" style="width:{{ (low_count / risk_total * 100)|int }}%;background:var(--green)"></div>
+          </div>
+          <div class="risk-legend" style="margin-bottom:12px">
+            <span><span class="activity-dot" style="background:var(--red)"></span> High {{ stats.high }}</span>
+            <span><span class="activity-dot" style="background:var(--amber)"></span> Medium {{ stats.medium }}</span>
+            <span><span class="activity-dot" style="background:var(--green)"></span> Low {{ low_count }}</span>
+          </div>
+          <div class="dashboard-grid-2" style="margin-bottom:0">
+            <div class="metric-card"><div class="metric-card-label">Low Risk</div><div class="metric-card-value" style="color:var(--green)">{{ low_count }}</div></div>
+            <div class="metric-card"><div class="metric-card-label">Medium Risk</div><div class="metric-card-value" style="color:var(--amber)">{{ stats.medium }}</div></div>
+            <div class="metric-card" style="grid-column:span 2"><div class="metric-card-label">High Risk</div><div class="metric-card-value" style="color:var(--red)">{{ stats.high }}</div></div>
+          </div>
         </div>
-        <div class="stat-card">
-          <div class="stat-label">Medium Risk</div>
-          <div class="stat-value amber">{{ stats.medium }}</div>
-          <div class="stat-sub">score 45–74%</div>
+      </section>
+
+      <!-- C. Investigation Queue -->
+      <section class="platform-section fade-in" id="sec-queue">
+        <button type="button" class="platform-section-toggle" aria-expanded="true">C. Investigation Queue <span class="platform-chevron" aria-hidden="true">▼</span></button>
+        <div class="platform-section-body">
+          {% if queue_txns %}
+          <div class="table-wrap">
+            <table class="queue-table">
+              <thead><tr><th scope="col">Case ID</th><th scope="col">Risk Score</th><th scope="col">Status</th><th scope="col">Assigned Analyst</th></tr></thead>
+              <tbody>
+              {% for txn in queue_txns[:8] %}
+              <tr onclick="window.location='/transaction/{{ txn.id }}'" tabindex="0" role="link" onkeydown="if(event.key==='Enter')window.location='/transaction/{{ txn.id }}'">
+                <td><a href="/transaction/{{ txn.id }}">{{ txn.id }}</a></td>
+                <td><span class="badge badge-{{ txn.risk_level }}">{{ (txn.risk_score * 100)|int }}%</span></td>
+                <td><span class="status-pill status-pending">Pending</span></td>
+                <td>{{ txn.get('decided_by') or 'Unassigned' }}</td>
+              </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <div class="ui-empty" style="padding:1.5rem 0"><div class="ui-empty-icon" aria-hidden="true">📥</div><div class="ui-empty-title">No cases in queue</div><div class="ui-empty-text">Pending investigations will appear here.</div></div>
+          {% endif %}
         </div>
-        <div class="stat-card">
-          <div class="stat-label">Pending Review</div>
-          <div class="stat-value" style="color:var(--purple)">{{ stats.pending }}</div>
-          <div class="stat-sub">awaiting analyst decision</div>
+      </section>
+
+      <!-- D. Recent Decisions -->
+      <section class="platform-section fade-in" id="sec-decisions">
+        <button type="button" class="platform-section-toggle" aria-expanded="true">D. Recent Decisions <span class="platform-chevron" aria-hidden="true">▼</span></button>
+        <div class="platform-section-body">
+          {% if decided_txns %}
+          <div class="table-wrap">
+            <table class="queue-table">
+              <thead><tr><th scope="col">Case ID</th><th scope="col">Analyst</th><th scope="col">Decision</th><th scope="col">Timestamp</th></tr></thead>
+              <tbody>
+              {% for txn in decided_txns[:8] %}
+              <tr onclick="window.location='/transaction/{{ txn.id }}'" tabindex="0" role="link">
+                <td><a href="/transaction/{{ txn.id }}">{{ txn.id }}</a></td>
+                <td>{{ txn.get('decided_by') or '—' }}</td>
+                <td><span class="status-pill status-{{ txn.decision }}">{{ txn.decision|title }}</span></td>
+                <td class="timestamp">{{ txn.get('decided_at') or txn.timestamp }}</td>
+              </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <div class="ui-empty" style="padding:1.5rem 0"><div class="ui-empty-icon" aria-hidden="true">📋</div><div class="ui-empty-title">No decisions yet</div><div class="ui-empty-text">Analyst decisions will be recorded here.</div></div>
+          {% endif %}
         </div>
-      </div>
+      </section>
+
+      <!-- System Monitoring (placeholders) -->
+      <section class="platform-section collapsed fade-in" id="sec-monitor">
+        <button type="button" class="platform-section-toggle" aria-expanded="false">System Monitoring <span class="platform-chevron" aria-hidden="true">▼</span></button>
+        <div class="platform-section-body">
+          <div class="monitor-grid" id="monitorWidgets">
+            <div class="monitor-widget"><div class="monitor-widget-label">API Health</div><div class="monitor-widget-value">Operational</div><div class="monitor-widget-status"><span class="monitor-dot ok"></span> Placeholder</div></div>
+            <div class="monitor-widget"><div class="monitor-widget-label">Model Status</div><div class="monitor-widget-value">Ready</div><div class="monitor-widget-status"><span class="monitor-dot ok"></span> Awaiting live feed</div></div>
+            <div class="monitor-widget"><div class="monitor-widget-label">Prediction Volume</div><div class="monitor-widget-value">—</div><div class="monitor-widget-status"><span class="monitor-dot off"></span> Today</div></div>
+            <div class="monitor-widget"><div class="monitor-widget-label">Fraud Detection Rate</div><div class="monitor-widget-value">—</div><div class="monitor-widget-status"><span class="monitor-dot off"></span> Rolling 24h</div></div>
+            <div class="monitor-widget"><div class="monitor-widget-label">System Uptime</div><div class="monitor-widget-value">99.9%</div><div class="monitor-widget-status"><span class="monitor-dot ok"></span> Placeholder</div></div>
+            <div class="monitor-widget"><div class="monitor-widget-label">LLM Status</div><div class="monitor-widget-value">Groq / Llama</div><div class="monitor-widget-status"><span class="monitor-dot warn"></span> Check API key</div></div>
+          </div>
+        </div>
+      </section>
 
       <!-- Table header + controls -->
       <div class="table-header">
-        <div class="table-title" id="tableTitle">All Flagged Transactions</div>
+        <div class="table-title" id="tableTitle">
+          {% if active_tab == 'high' %}High Risk Transactions
+          {% elif active_tab == 'pending' %}Pending Review
+          {% elif active_tab == 'customer' %}Customer Transfers
+          {% elif active_tab == 'decided' %}Decided Transactions
+          {% else %}All Flagged Transactions{% endif %}
+        </div>
         <div class="table-controls">
           <input type="text" id="searchInput" class="search-input" placeholder="Search transactions…">
           <select id="riskFilter" class="filter-select">
@@ -321,8 +413,10 @@
             {% endfor %}
             </tbody>
           </table>
-          <div id="emptyState" style="display:none;text-align:center;padding:3rem;color:var(--text-muted);font-size:0.85rem">
-            No transactions match this filter.
+          <div id="emptyState" style="display:none" class="ui-empty" role="status">
+            <div class="ui-empty-icon" aria-hidden="true">🔍</div>
+            <div class="ui-empty-title">No transactions match this filter</div>
+            <div class="ui-empty-text">Try adjusting search, risk level, or status filters — or switch tabs.</div>
           </div>
         </div>
       </div>
@@ -435,29 +529,8 @@
   </div>
 </div>
 
-<script>
-// Tab pill + sidebar button filter sync
-function setFilter(filter, el) {
-  document.querySelectorAll('.tab-pill').forEach(p => p.classList.remove('active'));
-  el.classList.add('active');
-  window._currentFilter = filter;
-  applyFilters();
-}
-
-function activatePillFilter(filter) {
-  document.querySelectorAll('.tab-pill').forEach(p => {
-    if (p.dataset.filter === filter) p.classList.add('active');
-    else p.classList.remove('active');
-  });
-  window._currentFilter = filter;
-  applyFilters();
-}
-
-function applyFilters() {
-  // delegate to dashboard.js's existing filter logic
-  if (typeof window.filterRows === 'function') window.filterRows();
-}
-</script>
+<script src="/static/js/ui.js"></script>
+<script src="/static/js/platform.js"></script>
 <script src="/static/js/dashboard.js"></script>
 </body>
 </html>

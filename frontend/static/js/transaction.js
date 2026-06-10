@@ -2,29 +2,49 @@
   // ── Feature importance bars ───────────────────────────────────────────────
   const fiData = JSON.parse(document.getElementById('fi-data').textContent);
   const fiContainer = document.getElementById('fi-bars');
+  const fiPos = document.getElementById('fi-bars-positive');
+  const fiNeg = document.getElementById('fi-bars-negative');
+  const shapTop = document.getElementById('shapTopFeatures');
 
-  const maxAbs = Math.max(...Object.values(fiData).map(Math.abs));
+  const maxAbs = Math.max(...Object.values(fiData).map(Math.abs), 0.001);
 
-  Object.entries(fiData)
-    .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
-    .forEach(([key, val]) => {
-      const pct   = (Math.abs(val) / maxAbs * 100).toFixed(1);
-      const isPos = val >= 0;
-      const label = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-      const sign  = isPos ? '+' : '';
+  function appendFiRow(container, key, val) {
+    if (!container) return;
+    const pct   = (Math.abs(val) / maxAbs * 100).toFixed(1);
+    const isPos = val >= 0;
+    const label = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    const sign  = isPos ? '+' : '';
+    const row = document.createElement('div');
+    row.className = 'fi-row slide-up';
+    row.innerHTML = `
+      <div class="fi-label" title="${label}">${label}</div>
+      <div class="fi-bar-track">
+        <div class="fi-bar-fill ${isPos ? 'fi-fill-pos' : 'fi-fill-neg'}"
+             style="width:0%" data-target="${pct}"></div>
+      </div>
+      <div class="fi-val ${isPos ? 'pos' : 'neg'}">${sign}${val.toFixed(3)}</div>`;
+    container.appendChild(row);
+  }
 
-      const row = document.createElement('div');
-      row.className = 'fi-row slide-up';
-      row.innerHTML = `
-        <div class="fi-label" title="${label}">${label}</div>
-        <div class="fi-bar-track">
-          <div class="fi-bar-fill ${isPos ? 'fi-fill-pos' : 'fi-fill-neg'}"
-               style="width:0%" data-target="${pct}"></div>
-        </div>
-        <div class="fi-val ${isPos ? 'pos' : 'neg'}">${sign}${val.toFixed(3)}</div>
-      `;
-      fiContainer.appendChild(row);
+  const sorted = Object.entries(fiData).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  sorted.forEach(([key, val]) => {
+    if (val >= 0) appendFiRow(fiPos, key, val);
+    else appendFiRow(fiNeg, key, val);
+  });
+  sorted.slice(0, 5).forEach(([key, val]) => appendFiRow(fiContainer, key, val));
+
+  if (shapTop) {
+    sorted.slice(0, 6).forEach(([key, val]) => {
+      const bar = document.createElement('div');
+      bar.className = 'shap-canvas-bar';
+      const h = Math.max(8, (Math.abs(val) / maxAbs) * 100);
+      bar.style.height = '0%';
+      bar.style.background = val >= 0 ? 'var(--red)' : 'var(--green)';
+      bar.title = key.replace(/_/g, ' ');
+      shapTop.appendChild(bar);
+      setTimeout(() => { bar.style.height = h + '%'; }, 100);
     });
+  }
 
   setTimeout(() => {
     document.querySelectorAll('.fi-bar-fill[data-target]').forEach(el => {
@@ -131,8 +151,8 @@
     }).join('');
 
     ragSources.innerHTML = `
-      <div style="border:1px solid rgba(0,212,200,0.15);border-radius:12px;
-                  padding:1.1rem 1.3rem;background:rgba(0,212,200,0.02);margin-top:1rem">
+      <div style="border:1px solid var(--border);border-radius:12px;
+                  padding:1.1rem 1.3rem;background:var(--primary-light)">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.8rem;flex-wrap:wrap;gap:8px">
           <div style="display:flex;align-items:center;gap:8px">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#00d4c8" stroke-width="2">
@@ -165,7 +185,11 @@
     explainBtn.innerHTML = '<span class="spinner"></span> Generating with RAG…';
     explainStatus.textContent = 'Retrieving knowledge-base context, then asking Groq…';
     explainArea.innerHTML = '';
-    if (ragSources) ragSources.innerHTML = '';
+    if (window.FraudLensPlatform) FraudLensPlatform.showProcessing('txnProcessing', 'Document retrieval and model processing in progress…');
+    if (window.FraudLensUI) FraudLensUI.showLoading('Running prediction and RAG retrieval…');
+    if (ragSources) {
+      ragSources.innerHTML = '<div class="kb-evidence-placeholder"><span class="spinner"></span> Retrieving knowledge-base evidence…</div>';
+    }
 
     try {
       const res  = await fetch(`/api/explain/${txnId}`, { method: 'POST' });
@@ -183,50 +207,23 @@
 
       // Render retrieved knowledge-base sources
       renderRagSources(data.retrieved_docs || [], data.rag_query || '');
+      const summary = document.getElementById('shapSummary');
+      if (summary && data.explanation) {
+        summary.innerHTML = '<strong>Explanation Summary</strong> — ' + data.explanation.slice(0, 220).replace(/\*\*/g, '') + '…';
+      }
 
     } catch (err) {
       explainArea.classList.add('explain-box');
       explainArea.textContent = `Error: ${err.message}. Please refresh and try again.`;
+      if (window.FraudLensUI) FraudLensUI.showToast(err.message, 'error');
       explainBtn.textContent = '↺ Retry';
       explainBtn.disabled    = false;
       explainStatus.textContent = '';
+    } finally {
+      if (window.FraudLensPlatform) FraudLensPlatform.hideProcessing('txnProcessing');
+      if (window.FraudLensUI) FraudLensUI.hideLoading();
     }
   });
 
-  // ── Decision buttons ──────────────────────────────────────────────────────
-  document.querySelectorAll('.decision-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const decision = btn.dataset.decision;
-      document.querySelectorAll('.decision-btn').forEach(b => b.disabled = true);
-      btn.innerHTML = '<span class="spinner"></span>';
-
-      try {
-        const res  = await fetch(`/api/transactions/${txnId}/decision`, {
-          method:  'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body:    JSON.stringify({ decision }),
-        });
-        const data = await res.json();
-        if (data.success) showDecisionConfirmed(decision, data.decided_by);
-      } catch {
-        document.querySelectorAll('.decision-btn').forEach(b => b.disabled = false);
-        btn.textContent = btn.dataset.label;
-      }
-    });
-  });
-
-  function showDecisionConfirmed(decision, by) {
-    const labels = {
-      legitimate: '✓ Marked as Legitimate',
-      suspicious: '⚑ Flagged as Suspicious',
-      escalate:   '↑ Escalated to Senior',
-    };
-    document.getElementById('decisionPanel').innerHTML = `
-      <div class="decision-confirmed ${decision} slide-up">
-        <div>
-          <div style="font-weight:700">${labels[decision]}</div>
-          <div class="decision-meta">Recorded by ${by}</div>
-        </div>
-      </div>`;
-  }
+  // Decision flow with rationale form is handled inline in transaction.html when #rationaleForm exists.
 })();
