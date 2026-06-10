@@ -89,6 +89,30 @@ def risk_level(score: float) -> str:
     return "low"
 
 
+# Cache of username -> Supabase UUID (populated on first use)
+_user_uuid_cache: dict[str, str] = {
+    "analyst": "0966646c-0802-4a7a-b0dc-cd5d352572c6",
+    "senior":  "ab1c6406-b123-4fb2-97f9-2b52dff2085e",
+    "user1":   "4abfc23e-e767-46cb-a1ff-89214fabf052",
+    "user2":   "ba71d7a9-fd9c-479b-ac0f-770ed8e6f00d",
+}
+
+def get_user_uuid(username: str) -> str | None:
+    """Return the Supabase UUID for a given username, or None if not found."""
+    if username in _user_uuid_cache:
+        return _user_uuid_cache[username]
+    try:
+        from core.supabase_client import supabase as _sb
+        res = _sb.table("users").select("id").eq("username", username).execute()
+        if res.data:
+            uid = res.data[0]["id"]
+            _user_uuid_cache[username] = uid
+            return uid
+    except Exception:
+        pass
+    return None
+
+
 def enrich_transfer(t: dict, now: datetime) -> dict:
     """Add cooling_active, cooling_remaining_mins to a transfer dict."""
     result = dict(t)
@@ -238,8 +262,8 @@ async def home(request: Request):
 
 @app.get("/dashboard")
 async def dashboard_redirect(request: Request):
-    """Redirect base dashboard to the default filtered view (/dashboard/all)."""
-    return RedirectResponse("/dashboard/all", status_code=302)
+    """Redirect base dashboard to the default filtered view (/dashboard/overview)."""
+    return RedirectResponse("/dashboard/overview", status_code=302)
 
 
 @app.get("/dashboard/{tab}", response_class=HTMLResponse)
@@ -262,7 +286,7 @@ async def dashboard_tab(request: Request, tab: str):
 
     def matches_tab(t, tab):
         rl = risk_level(t["risk_score"])
-        if tab == 'all':
+        if tab == 'all' or tab == 'overview':
             return True
         if tab == 'high':
             return rl == 'high'
@@ -355,7 +379,7 @@ async def transaction_detail(request: Request, txn_id: str):
         return RedirectResponse("/login", status_code=302)
     txn = get_transaction(txn_id)
     if not txn:
-        raise HTTPException(status_code=404, detail="Transaction not found")
+        return JSONResponse({"error": "Transaction not found", "txn_id": txn_id}, status_code=404)
 
     # Investigation Copilot steps for this pattern
     copilot_steps = get_copilot_steps(txn.get("pattern", ""))
@@ -549,7 +573,7 @@ async def create_transaction(request: Request):
         "decided_by": None, "decided_at": None,
         "comparable_fraud_rate": comp_fraud_rate, "similar_cases": sim_cases,
         "pattern": pattern, "feature_importances": fi,
-        "created_by": session["username"],
+        "created_by": get_user_uuid(session["username"]),
     }
     save_transaction(txn)
     return JSONResponse({"id": txn_id, "risk_score": risk_score, "pattern": pattern})
@@ -634,15 +658,15 @@ async def user_transfer(request: Request):
         "similar_cases":          sim_cases,
         "pattern":                pattern,
         "feature_importances":    fi,
-        "submitted_by_user":      username,
-        "created_by":             username,
+        "submitted_by_user":      get_user_uuid(username),
+        "created_by":             get_user_uuid(username),
         # RBI cooling
         "cooling_until":          cooling_until,
         "cooling_minutes":        cooling_mins,
         # Family Guardian
         "requires_family_approval": requires_family,
         "family_approval_status":   "pending" if requires_family else None,
-        "family_approver":          family_approver if requires_family else None,
+        "family_approver":          get_user_uuid(family_approver) if requires_family and family_approver else None,
         "family_approved_by":       None,
         "family_approved_at":       None,
     }
@@ -706,7 +730,7 @@ async def record_decision(txn_id: str, request: Request):
     if not txn:
         raise HTTPException(status_code=404)
     txn["decision"]    = decision
-    txn["decided_by"]  = session["username"]
+    txn["decided_by"]  = get_user_uuid(session["username"])
     txn["decided_at"]  = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     # Feature #06: Analyst Decision Rationale
     txn["rationale"] = {

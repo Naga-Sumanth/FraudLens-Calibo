@@ -23,12 +23,12 @@
     <nav class="sidebar-nav">
       <div class="sidebar-section-label">Analytics</div>
 
-      <a href="/dashboard/all" class="sidebar-link {{ 'active' if active_tab == 'all' else '' }}">
+      <a href="/dashboard/overview" class="sidebar-link {{ 'active' if active_tab == 'overview' else '' }}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
         <span>Overview</span>
       </a>
 
-      <a href="/dashboard/all" class="sidebar-link">
+      <a href="/dashboard/all" class="sidebar-link {{ 'active' if active_tab == 'all' else '' }}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
         <span>All Transactions</span>
         <span id="cntTotal" class="sidebar-count cnt-accent">{{ stats.total }}</span>
@@ -144,6 +144,7 @@
     </header>
 
     <!-- Tab pills -->
+    {% if active_tab != 'overview' %}
     <div class="tab-pill-bar">
       <a href="/dashboard/all" class="tab-pill {{ 'active' if active_tab == 'all' else '' }}" data-filter="all">
         All Transactions
@@ -165,10 +166,12 @@
         <span style="color:var(--green);font-size:.6rem">●</span> Decided
       </a>
     </div>
+    {% endif %}
 
     <!-- ── CONTENT ── -->
     <main class="page-content">
 
+      {% if active_tab == 'overview' %}
       <!-- Feature #09: Fraud Pattern Tip Feed -->
       <div id="patternFeed" class="fade-in" style="margin-bottom:1rem;padding:10px 16px;background:rgba(0,212,200,0.04);border:1px solid rgba(0,212,200,0.15);border-radius:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:0.8rem">
         <span style="font-weight:800;color:var(--accent);text-transform:uppercase;font-size:.68rem;letter-spacing:.6px">📡 Active Patterns</span>
@@ -284,7 +287,9 @@
           </div>
         </div>
       </section>
+      {% endif %}
 
+      {% if active_tab != 'overview' %}
       <!-- Table header + controls -->
       <div class="table-header">
         <div class="table-title" id="tableTitle">
@@ -420,6 +425,7 @@
           </div>
         </div>
       </div>
+      {% endif %}
 
     </main>
   </div><!-- /main-area -->

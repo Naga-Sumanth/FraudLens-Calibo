@@ -1,6 +1,7 @@
 from typing import Optional
 import sys
 import os
+import uuid
 
 # Add parent directory to path to allow imports from core
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
@@ -40,10 +41,24 @@ def get_transaction(txn_id: str) -> Optional[dict]:
     except Exception:
         return None
 
+def is_valid_uuid(val):
+    try:
+        uuid.UUID(str(val))
+        return True
+    except ValueError:
+        return False
+
 def save_transaction(txn: dict):
     try:
+        # Check and fix UUID fields for usernames
+        for field in ["created_by", "submitted_by_user", "family_approver", "decided_by", "family_approved_by"]:
+            if field in txn and txn[field] and not is_valid_uuid(txn[field]):
+                txn[field] = None
+                
         supabase.table("transactions").upsert(txn).execute()
     except Exception as e:
+        with open("scratch.txt", "w") as f:
+            f.write(str(e))
         print(f"Error saving transaction: {e}")
 
 def delete_transaction_record(txn_id: str):
