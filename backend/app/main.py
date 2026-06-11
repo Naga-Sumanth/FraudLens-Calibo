@@ -4,12 +4,15 @@ from datetime import datetime, timedelta
 from typing import Optional
 import sys
 
+from backend.app.data import data
 from fastapi import FastAPI, Request, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from itsdangerous import URLSafeSerializer, BadSignature
 from openai import OpenAI
+from backend.app.services.model_loader import load_fraudlens_model
+
 
 sys.path.insert(0, os.path.dirname(__file__))
 from data.data import get_all_transactions, get_transaction, USER_ACCOUNTS, save_transaction, delete_transaction_record
@@ -68,6 +71,35 @@ templates = Jinja2Templates(directory=os.path.join(ROOT_DIR, "frontend", "templa
 # ── RAG Engine — initialised once at startup ───────────────────────────────
 rag_engine = FraudRAG(LIVE_DOCUMENTS)
 rag_engine.fit(LIVE_DOCUMENTS)
+
+fraudlens_model = load_fraudlens_model()
+
+#from backend.app.services.model_loader import (
+    #load_fraudlens_shap
+#)
+
+#fraudlens_shap = load_fraudlens_shap()
+
+#print("\n===== SHAP INFORMATION =====")
+
+#print(type(fraudlens_shap))
+
+#if isinstance(fraudlens_shap, dict):
+
+ #   print("\nKeys:")
+
+  #  for key in fraudlens_shap.keys():
+
+   #     print("-", key)
+
+#print("============================\n")
+
+from backend.app.services.fraudlens_ml_service import (
+    build_fraudlens_features,
+    get_ml_probability,
+    calculate_hybrid_score
+)
+
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -553,6 +585,25 @@ async def create_transaction(request: Request):
     }
     risk_score, fi, pattern, comp_fraud_rate, sim_cases = compute_risk(data)
 
+    # ML Score
+    ml_score = get_ml_probability(
+        fraudlens_model,
+        {
+            **data,
+            "merchant_type": merchant_type
+        }
+    )
+
+    # Hybrid Score
+    final_score = calculate_hybrid_score(
+        risk_score,
+        ml_score
+    )
+
+    print(f"[BEHAVIOR] {risk_score}")
+    print(f"[ML] {ml_score}")
+    print(f"[FINAL] {final_score}")
+
     all_txns = get_all_transactions()
     seq       = len(all_txns) + 1
     txn_id    = f"TXN-SIM-{seq:03d}"
@@ -569,14 +620,20 @@ async def create_transaction(request: Request):
         "distance_from_home_km": distance_from_home_km,
         "is_new_beneficiary": is_new_beneficiary,
         "country_risk_score": country_risk_score,
-        "risk_score": risk_score, "decision": "pending",
+        "risk_score": final_score, "decision": "pending",
         "decided_by": None, "decided_at": None,
         "comparable_fraud_rate": comp_fraud_rate, "similar_cases": sim_cases,
         "pattern": pattern, "feature_importances": fi,
         "created_by": get_user_uuid(session["username"]),
     }
     save_transaction(txn)
-    return JSONResponse({"id": txn_id, "risk_score": risk_score, "pattern": pattern})
+    return JSONResponse({
+        "id": txn_id,
+        "risk_score": final_score,
+        "behavior_score": risk_score,
+        "ml_score": round(ml_score, 4),
+        "pattern": pattern
+    })
 
 
 @app.post("/api/user/transfer")
@@ -626,6 +683,24 @@ async def user_transfer(request: Request):
         "amount":                amount,
     }
     risk_score, fi, pattern, comp_fraud_rate, sim_cases = compute_risk(data)
+    # ML Score
+    ml_score = get_ml_probability(
+        fraudlens_model,
+        {
+            **data,
+            "merchant_type": xfer_type
+        }
+    )
+
+    # Hybrid Score
+    final_score = calculate_hybrid_score(
+        risk_score,
+        ml_score
+    )
+
+    print(f"[USER BEHAVIOR] {risk_score}")
+    print(f"[USER ML] {ml_score}")
+    print(f"[USER FINAL] {final_score}")
 
     seq    = len(all_txns) + 1
     txn_id = f"TXN-USR-{seq:03d}"
@@ -650,7 +725,7 @@ async def user_transfer(request: Request):
         "distance_from_home_km":  distance_km,
         "is_new_beneficiary":     True,
         "country_risk_score":     country_risk,
-        "risk_score":             risk_score,
+        "risk_score":             final_score,
         "decision":               "pending",
         "decided_by":             None,
         "decided_at":             None,
@@ -675,7 +750,7 @@ async def user_transfer(request: Request):
     return JSONResponse({
         "id":                     txn_id,
         "amount":                 amount,
-        "risk_score":             risk_score,
+        "risk_score":             final_score,
         "pattern":                pattern,
         "cooling_minutes":        cooling_mins,
         "requires_family_approval": requires_family,
